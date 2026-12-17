@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F0C17">
+<title>Pulse Stream</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;800&display=swap">
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.json">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Main menu">
+    <div class="brand" id="brand">PULSE STREAM</div>
+    <nav class="side-nav">
+      <button class="nav-item" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>Home</button>
+      <button class="nav-item" data-view="library"><svg viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 5l5 15"/></svg>Library</button>
+      <button class="nav-item" data-view="podcasts"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Podcasts</button>
+      <button class="nav-item" data-view="now"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>Lyrics</button>
+    </nav>
+    <div class="side-label">SAVED</div>
+    <button class="side-playlist" data-view="library" data-tab="saved"><span style="background:#B23A30"></span>Liked songs</button>
+    <button class="side-playlist" data-view="library" data-tab="files"><span style="background:#5C7A50"></span>My files</button>
+    <button class="nav-item" data-view="settings" style="margin-top:auto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Settings</button>
+  </aside>
+
+  <main class="main" id="main" tabindex="-1"></main>
+
+  <div class="player" id="player" hidden>
+    <button class="player-info" id="playerInfo" aria-label="Open now playing">
+      <img id="pArt" alt="">
+      <span class="player-text"><span id="pTitle" class="t-strong"></span><span id="pArtist" class="t-sub"></span></span>
+    </button>
+    <div class="player-controls">
+      <button class="icon-btn desk" id="pPrev" aria-label="Previous"><svg viewBox="0 0 24 24" class="fill"><path d="M18 5v14L8 12z"/><rect x="5" y="5" width="2.5" height="14" rx="1"/></svg></button>
+      <button class="play-btn" id="pPlay" aria-label="Play"></button>
+      <button class="icon-btn desk" id="pNext" aria-label="Next"><svg viewBox="0 0 24 24" class="fill"><path d="M6 5v14l10-7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg></button>
+      <span class="time desk" id="pCur">0:00</span>
+      <input type="range" class="seek desk" id="pSeek" min="0" max="1000" value="0" aria-label="Seek">
+      <span class="time desk" id="pDur">0:00</span>
+    </div>
+    <div class="player-extra desk">
+      <button class="icon-btn" id="pLyrics" aria-label="Show lyrics"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></button>
+      <input type="range" class="volume" id="pVol" min="0" max="100" value="90" aria-label="Volume">
+    </div>
+    <div class="mini-progress"><div id="pMini"></div></div>
+  </div>
+
+  <nav class="tabbar" aria-label="Tabs">
+    <button class="tab" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>HOME</button>
+    <button class="tab" data-view="library"><svg viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 5l5 15"/></svg>LIBRARY</button>
+    <button class="tab" data-view="podcasts"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>PODCASTS</button>
+    <button class="tab" data-view="now"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>LYRICS</button>
+  </nav>
+</div>
+<input type="file" id="fileInput" accept="audio/*" multiple hidden>
+<audio id="audio" preload="metadata"></audio>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

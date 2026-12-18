@@ -65,6 +65,8 @@ const POD_CATS = [
   { label: 'Top', term: 'podcast' },
   { label: 'Islamic', terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
     keep: (s) => ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' ')) },
+  { label: 'Muslim Central', terms: ['muslim central', 'muslimcentral', 'muslim central quran', 'muslim central lectures', 'muslim central kids', 'islam', 'islamic lectures', 'quran', 'seerah', 'tafsir', 'hadith', 'khutbah', 'mufti menk', 'omar suleiman', 'yasir qadhi', 'nouman ali khan', 'bilal assad', 'hamza yusuf', 'abdul nasir jangda', 'tim humble', 'navaid aziz', 'mohammed hoblos', 'ali hammuda', 'muhammad alshareef'],
+    keep: (s) => /muslim ?central/i.test(s.author) },
   { label: 'Quran', terms: ['quran', 'quran recitation', 'quran tafsir', 'tafsir', 'quran translation', 'koran', 'القرآن الكريم', 'تلاوة', 'تفسير القرآن', 'quran amharic', 'quran oromo'],
     keep: (s) => /quran|qur'an|koran|tafsir|tafseer|tilawa|recit|surah|القرآن|قرآن|تفسير|تلاوة/i.test(s.title + ' ' + s.author) },
   { label: 'Religion', terms: ['religion', 'spirituality', 'faith', 'islam', 'christianity', 'bible', 'sermon', 'theology', 'judaism', 'prayer', 'religious history', 'comparative religion'],
@@ -86,6 +88,7 @@ const lists = {};      // named track lists for click-to-play
 const cache = new Map();
 
 const audio = $('#audio');
+audio.referrerPolicy = 'no-referrer';
 const main = $('#main');
 
 /* ---------- online APIs ---------- */
@@ -140,7 +143,7 @@ async function podcastEpisodes(show) {
     id: 'ep-' + r.trackId, kind: 'episode', title: r.trackName, artist: show.title, art: r.artworkUrl600 || show.art,
     src: r.episodeUrl, duration: (r.trackTimeMillis || 0) / 1000, preview: false,
     date: r.releaseDate, description: r.description || r.shortDescription || '',
-  }));
+  })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
 async function fetchLyrics(t) {
   const q = new URLSearchParams({ track_name: t.title, artist_name: t.artist });
@@ -262,6 +265,7 @@ function playIndex(i) {
   const t = state.queue[i];
   if (!t) return;
   state.index = i;
+  state.failed = null;
   AM.endedFor = null;
   if (usesApple(t)) {
     audio.pause(); audio.removeAttribute('src'); audio.load();
@@ -372,6 +376,8 @@ audio.addEventListener('ended', () => {
 });
 audio.addEventListener('error', () => {
   if (!audio.getAttribute('src')) return;
+  const t = current();
+  if (t && t.kind === 'episode') { toast('This episode’s website didn’t let it play here. Tap the title to open it.'); state.failed = t.id; updatePlayerUI(); return; }
   if (state.queue.length > 1) { toast('This track couldn’t be played. Skipping…'); setTimeout(() => next(true), 1200); }
   else toast('This track couldn’t be played.');
 });
@@ -382,7 +388,11 @@ $('#pNext').addEventListener('click', () => next());
 $('#pSeek').addEventListener('input', (e) => seekTo(e.target.value / 1000));
 $('#pVol').addEventListener('input', (e) => { audio.volume = e.target.value / 100; if (AM.music) AM.music.volume = audio.volume; setRange(e.target, e.target.value / 100); });
 $('#pLyrics').addEventListener('click', () => go('now'));
-$('#playerInfo').addEventListener('click', () => go('now'));
+$('#playerInfo').addEventListener('click', () => {
+  const t = current();
+  if (t && state.failed === t.id) { window.open(t.src, '_blank', 'noopener,noreferrer'); return; }
+  go('now');
+});
 setRange($('#pVol'), 0.9); audio.volume = 0.9;
 
 /* ---------- lyrics ---------- */
@@ -487,7 +497,7 @@ function toast(msg) {
 const img = (src, cls = 'art') => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<div class="ph ${cls}"></div>`;
 function itemRow(t, list, i, opts = {}) {
   const playing = current()?.id === t.id;
-  const sub = t.kind === 'episode' ? [t.date ? new Date(t.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '', t.duration ? Math.round(t.duration / 60) + ' min' : ''].filter(Boolean).join(' · ') : t.artist;
+  const sub = t.kind === 'episode' ? [t.date ? new Date(t.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(t.date).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) : '', t.duration ? Math.round(t.duration / 60) + ' min' : ''].filter(Boolean).join(' · ') : t.artist;
   const like = t.kind === 'song' ? `<button class="icon-btn heart ${isLiked(t) ? 'on' : ''}" data-act="like" data-list="${list}" data-i="${i}" data-like-id="${esc(t.id)}" aria-label="Like ${esc(t.title)}">${ICON.heart}</button>` : '';
   return `<div class="item ${playing ? 'playing' : ''}" data-track-id="${esc(t.id)}">
     <button class="item" style="min-height:0;padding:0;flex:1;min-width:0;width:auto" data-act="play" data-list="${list}" data-i="${i}">

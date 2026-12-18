@@ -57,15 +57,26 @@ const GENRES = [
   { key: 'chill', label: 'Chill', term: 'chill lofi', color: 'var(--purple)' },
   { key: 'jazz', label: 'Jazz', term: 'jazz', color: 'var(--red)' },
 ];
+// Religious categories search many terms at once and keep only shows Apple files under religion,
+// or whose name clearly matches, so the list is as complete as Apple's catalog allows.
+const ISLAM_WORDS = /islam|muslim|quran|qur'an|koran|hadith|seerah|sirah|sunnah|tafsir|tafseer|khutbah|khutba|dawah|da'wah|ramadan|salah|deen|iman|imaan|allah|prophet|sheikh|shaykh|ustadh|ustaz|masjid|mosque|fiqh|aqeedah|aqidah|dua|dhikr|القرآن|إسلام|اسلام|حديث|تفسير|سيرة/i;
+const RELIGION_GENRE = /religion|spirituality|islam|christian|judaism|buddhism|hinduism|bible|theology/i;
 const POD_CATS = [
-  { label: 'Top', term: 'podcast' }, { label: 'Stories', term: 'stories' }, { label: 'Learning', term: 'education' },
-  { label: 'Music', term: 'music podcast' }, { label: 'Faith', term: 'faith' }, { label: 'Business', term: 'business' },
+  { label: 'Top', term: 'podcast' },
+  { label: 'Islamic', terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
+    keep: (s) => ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' ')) },
+  { label: 'Quran', terms: ['quran', 'quran recitation', 'quran tafsir', 'tafsir', 'quran translation', 'koran', 'القرآن الكريم', 'تلاوة', 'تفسير القرآن', 'quran amharic', 'quran oromo'],
+    keep: (s) => /quran|qur'an|koran|tafsir|tafseer|tilawa|recit|surah|القرآن|قرآن|تفسير|تلاوة/i.test(s.title + ' ' + s.author) },
+  { label: 'Religion', terms: ['religion', 'spirituality', 'faith', 'islam', 'christianity', 'bible', 'sermon', 'theology', 'judaism', 'prayer', 'religious history', 'comparative religion'],
+    keep: (s) => RELIGION_GENRE.test(s.genres.join(' ')) || ISLAM_WORDS.test(s.title) },
+  { label: 'Stories', term: 'stories' }, { label: 'Learning', term: 'education' },
+  { label: 'Music', term: 'music podcast' }, { label: 'Business', term: 'business' },
 ];
 const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--red)', 'var(--pink)', 'var(--grey)'];
 
 /* ---------- state ---------- */
 const state = {
-  view: 'home', libTab: 'browse', libQuery: '', podCat: 0, podShow: null,
+  view: 'home', libTab: 'browse', libQuery: '', podCat: 1, podQuery: '', podShow: null, podScroll: 0,
   queue: [], index: -1, shuffle: load('shuffle', false), repeat: load('repeat', 'off'),
   liked: load('liked', []), progress: load('progress', {}), files: [],
   lyrics: { status: 'none', lines: [], plain: '', trackId: null }, lyricIdx: -1,
@@ -106,10 +117,24 @@ async function searchSongs(term, limit = 25) {
 async function searchPodcasts(term, limit = 15) {
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, media: 'podcast', entity: 'podcast', limit })}`;
   const d = await getJSON(url);
-  return (d.results || []).map((r) => ({ id: r.collectionId, title: r.collectionName, author: r.artistName, art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName }));
+  return (d.results || []).map((r) => ({ id: r.collectionId, title: r.collectionName || '', author: r.artistName || '', art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName, genres: r.genres || [r.primaryGenreName || ''], episodes: r.trackCount || 0 }));
+}
+// Runs several searches together, merges them, drops duplicates and keeps only matching shows.
+async function searchPodcastsMany(terms, keep) {
+  const runs = await Promise.allSettled(terms.map((t) => searchPodcasts(t, 50)));
+  if (runs.every((r) => r.status === 'rejected')) throw new Error('offline');
+  const seen = new Map();
+  runs.forEach((r, n) => r.status === 'fulfilled' && r.value.forEach((s, rank) => {
+    if (keep && !keep(s)) return;
+    const prev = seen.get(s.id);
+    // Shows found by many searches, and near the top of them, come first.
+    const score = (prev ? prev.score : 0) + 50 - rank + (n === 0 ? 5 : 0);
+    seen.set(s.id, { ...s, score });
+  }));
+  return [...seen.values()].sort((a, b) => b.score - a.score);
 }
 async function podcastEpisodes(show) {
-  const url = `https://itunes.apple.com/lookup?${new URLSearchParams({ id: show.id, entity: 'podcastEpisode', limit: 30 })}`;
+  const url = `https://itunes.apple.com/lookup?${new URLSearchParams({ id: show.id, entity: 'podcastEpisode', limit: 200 })}`;
   const d = await getJSON(url);
   return (d.results || []).filter((r) => r.wrapperType === 'podcastEpisode' && r.episodeUrl).map((r) => ({
     id: 'ep-' + r.trackId, kind: 'episode', title: r.trackName, artist: show.title, art: r.artworkUrl600 || show.art,
@@ -479,7 +504,17 @@ function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
 }
-window.addEventListener('hashchange', () => { state.view = (location.hash.slice(1) || 'home'); render(); });
+// The address keeps sub-pages too (#podcasts/show), so the phone's back button
+// returns to the podcast list or search you came from instead of leaving Podcasts.
+function readHash() {
+  const [view, sub] = location.hash.slice(1).split('/');
+  state.view = view || 'home';
+  if (state.view === 'podcasts' && sub !== 'show') state.podShow = null;
+  if (state.view === 'podcasts' && sub === 'show' && !state.podShow) { history.replaceState(null, '', '#podcasts'); }
+}
+window.addEventListener('hashchange', () => { readHash(); render(); });
+const scrollPos = () => Math.max(main.scrollTop, window.scrollY);
+function restoreScroll(y) { if (!y) return; requestAnimationFrame(() => { main.scrollTop = y; window.scrollTo(0, y); }); }
 
 function render() {
   const v = ['home', 'library', 'podcasts', 'now', 'settings'].includes(state.view) ? state.view : 'home';
@@ -590,8 +625,8 @@ async function renderPodcasts() {
   const inProgress = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at)[0];
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Podcasts</h1></div>
-    <label class="search">${ICON.search}<input id="podSearch" type="search" placeholder="Search podcasts" aria-label="Search podcasts"></label>
-    <div class="chips">${POD_CATS.map((c, i) => `<button class="chip ${state.podCat === i ? 'active' : ''}" data-act="pod-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
+    <label class="search">${ICON.search}<input id="podSearch" type="search" placeholder="Search podcasts" value="${esc(state.podQuery)}" aria-label="Search podcasts"></label>
+    <div class="chips">${POD_CATS.map((c, i) => `<button class="chip ${!state.podQuery && state.podCat === i ? 'active' : ''}" data-act="pod-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
     ${inProgress ? `<h2 class="eyebrow">Continue listening</h2>
       <button class="continue" data-act="resume" data-id="${esc(inProgress[0])}">
         ${img(inProgress[1].track.art)}
@@ -600,12 +635,14 @@ async function renderPodcasts() {
         <span class="bar" style="display:block"><span style="display:block;height:3px;border-radius:2px;background:#fff;width:${Math.round(inProgress[1].t / inProgress[1].d * 100)}%"></span></span></span>
         <span class="card-play">${ICON.play}</span></button>` : ''}
     <div id="podList">${skeletonList(6)}</div>`;
-  const load = async (term) => {
+  const scrollBack = state.podScroll; state.podScroll = 0;
+  const load = async (q) => {
     const box = $('#podList');
     box.innerHTML = skeletonList(6);
+    const cat = POD_CATS[state.podCat];
     try {
-      const shows = await searchPodcasts(term);
-      if (!$('#podList')) return;
+      const shows = q ? await searchPodcasts(q, 50) : (cat.terms ? await searchPodcastsMany(cat.terms, cat.keep) : await searchPodcasts(cat.term, 30));
+      if (!$('#podList') || q !== state.podQuery.trim()) return;
       lists.shows = shows;
       if (!shows.length) { box.innerHTML = '<div class="empty">No podcasts found.</div>'; return; }
       const f = shows[0];
@@ -616,13 +653,18 @@ async function renderPodcasts() {
             <div style="font-size:22px;font-weight:800;text-transform:uppercase;line-height:1.05;margin-top:4px">${esc(f.title)}</div>
             <div style="font-size:12px;margin-top:4px">${esc(f.author)}</div></div>
             <button class="ctrl-big" style="width:52px;height:52px;flex-shrink:0" data-act="show" data-i="0" aria-label="Open ${esc(f.title)}">${ICON.chev}</button></div></div>
-        <h2 class="eyebrow">Shows</h2>
+        <h2 class="eyebrow">${q ? 'Results' : esc(cat.label)} · ${shows.length} shows</h2>
         <div class="list">${shows.map((s, i) => `<button class="item" data-act="show" data-i="${i}">${img(s.art)}
           <span class="item-text"><span class="item-title" style="display:block">${esc(s.title)}</span><span class="item-sub" style="display:block">${esc(s.author)}${s.genre ? ' · ' + esc(s.genre) : ''}</span></span>${ICON.chev}</button>`).join('')}</div>`;
+      restoreScroll(scrollBack);
     } catch { if ($('#podList')) box.innerHTML = errorBox('Podcasts need an internet connection.'); }
   };
-  load(POD_CATS[state.podCat].term);
-  $('#podSearch').addEventListener('input', debounce((e) => { if (e.target.value.trim()) load(e.target.value.trim()); }, 400));
+  load(state.podQuery.trim());
+  $('#podSearch').addEventListener('input', debounce((e) => {
+    state.podQuery = e.target.value;
+    $$('.chips .chip').forEach((c, i) => c.classList.toggle('active', !state.podQuery.trim() && i === state.podCat));
+    load(state.podQuery.trim());
+  }, 400));
 }
 
 async function renderShow(show) {
@@ -743,9 +785,9 @@ document.addEventListener('click', (e) => {
       else searchSongs(g.term).then((r) => { lists['g-' + g.key] = r; setQueue(r, 0); }).catch(() => toast('Genres need an internet connection'));
       break;
     }
-    case 'pod-cat': state.podCat = i; renderPodcasts(); break;
-    case 'show': state.podShow = lists.shows[i]; renderShow(state.podShow); main.scrollTop = 0; window.scrollTo(0, 0); break;
-    case 'pod-back': state.podShow = null; renderPodcasts(); break;
+    case 'pod-cat': state.podCat = i; state.podQuery = ''; renderPodcasts(); break;
+    case 'show': state.podScroll = scrollPos(); state.podShow = lists.shows[i]; location.hash = 'podcasts/show'; break;
+    case 'pod-back': if (location.hash === '#podcasts/show') history.back(); else { state.podShow = null; renderPodcasts(); } break;
     case 'am-connect': {
       const box = $('#amTok');
       if (box) save('amToken', box.value.trim());
@@ -813,7 +855,7 @@ $('#fileInput').addEventListener('change', (e) => {
 
 /* ---------- start ---------- */
 $('#brand').textContent = APP_NAME.toUpperCase();
-state.view = location.hash.slice(1) || 'home';
+readHash();
 render();
 updatePlayerUI();
 loadSavedFiles();

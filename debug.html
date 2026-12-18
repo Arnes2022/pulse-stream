@@ -1,0 +1,5 @@
+<!doctype html><meta name=viewport content="width=device-width"><pre id=o>loading</pre><script>
+fetch('https://itunes.apple.com/search?term=Ousama%20Iyad%20Alshurafa&media=podcast&entity=podcast&limit=1').then(r=>r.json()).then(d=>{const s=d.results[0];o.textContent='feed: '+s.feedUrl+'\n';
+return fetch('https://itunes.apple.com/lookup?id='+s.collectionId+'&entity=podcastEpisode&limit=4')}).then(r=>r.json()).then(d=>{d.results.slice(1).forEach(e=>{o.textContent+='\n'+e.episodeUrl+' | '+e.episodeContentType+' | '+e.episodeFileExtension;
+const a=new Audio();a.src=e.episodeUrl;a.onerror=()=>o.textContent+='\nERR '+a.error.code+' '+a.error.message+' '+e.episodeUrl.slice(0,60);a.onloadedmetadata=()=>o.textContent+='\nOK '+a.duration;a.load();})}).catch(e=>o.textContent+='\nfetch err '+e);
+</script>

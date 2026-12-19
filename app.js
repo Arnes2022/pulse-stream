@@ -50,6 +50,11 @@ const ICON = {
   sparkle: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+  expand: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
+  plusc: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+  checkc: '<svg viewBox="0 0 24 24" class="fill"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#121315" stroke-width="2.4"/></svg>',
+  show: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
   more: '<svg viewBox="0 0 24 24" class="fill"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
 };
 
@@ -538,9 +543,10 @@ function updatePlayerUI() {
   $('#pPlay').setAttribute('aria-label', playing ? 'Pause' : 'Play');
   const np = $('#nowPlay');
   if (np) { np.innerHTML = playing ? ICON.pause : ICON.play; np.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
-  const like = $('#nowLike');
-  if (like && (t.kind === 'song' || t.kind === 'quran')) like.classList.toggle('on', isLiked(t));
+
   $('#nowCover')?.classList.toggle('paused', !playing);
+  const nl = $('#nowLike');
+  if (nl && (t.kind === 'song' || t.kind === 'quran')) { const on = isLiked(t); nl.classList.toggle('on', on); nl.innerHTML = on ? ICON.checkc : ICON.plusc; }
   document.title = playing ? `${t.title} · ${APP_NAME}` : APP_NAME;
 }
 function updateTime() {
@@ -552,7 +558,7 @@ function updateTime() {
   $('#pCur').textContent = live ? '' : fmt(c); $('#pDur').textContent = live ? 'LIVE' : fmt(d);
   const nc = $('#nowCur'), nd = $('#nowDur');
   if (nc) nc.textContent = live ? '' : fmt(c);
-  if (nd) nd.textContent = live ? '' : fmt(d);
+  if (nd) nd.textContent = live ? '' : (isFinite(d) && d > 0 ? '-' + fmt(d - c) : '0:00');
   syncLyrics(c);
   const t = current();
   if (t && t.kind === 'episode' && d && Math.floor(c) % 5 === 0) {
@@ -637,7 +643,7 @@ function renderLyrics() {
   if (!box) return;
   const L = state.lyrics;
   state.lyricIdx = -1;
-  const notes = { loading: 'Loading…', synced: 'Synced', plain: 'Lyrics', episode: 'Episode notes', radio: 'Live', quran: 'Arabic · English (Sahih International)', missing: '', error: '' };
+  const notes = { loading: 'Loading…', synced: 'Synced', plain: 'Lyrics', episode: '', radio: '', quran: 'Arabic · English (Sahih International)', missing: '', error: '' };
   note.textContent = L.guessed ? (L.fixed ? 'Synced by you' : 'Auto-synced · tap the line you hear') : (notes[L.status] ?? '');
   if (L.status === 'loading') box.innerHTML = '<div class="ly past">Finding lyrics…</div>';
   else if (L.status === 'synced') box.innerHTML = L.lines.map(([t, w], i) => `<div class="ly clickable" data-ly="${i}" data-t="${t}">${esc(w)}</div>`).join('');
@@ -817,7 +823,7 @@ function toggleStation(st) {
   else { state.stations.unshift({ ...st, skipped: undefined }); toast('Saved to Favorites'); }
   save('stations', state.stations);
   $$(`[data-fav-station="${CSS.escape(st.id)}"]`).forEach((b) => b.classList.toggle('on', isFavStation(st.id)));
-  const nl = $('#nowLike'); if (nl && current()?.id === st.id) nl.classList.toggle('on', isFavStation(st.id));
+  const nl = $('#nowLike'); if (nl && current()?.id === st.id) { const on = isFavStation(st.id); nl.classList.toggle('on', on); nl.innerHTML = on ? ICON.checkc : ICON.plusc; }
 }
 
 /* ---------- recently played ---------- */
@@ -1045,6 +1051,7 @@ function render() {
   $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v && !b.dataset.tab && !b.closest('#main')));
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
+  document.body.classList.remove('lyrics-open');
   ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam })[v]();
 }
 
@@ -1630,6 +1637,24 @@ async function playKahf() {
   } catch { toast('Needs an internet connection'); }
 }
 
+function contextFor(name = '') {
+  if (name === 'liked') return 'Liked Songs';
+  if (name === 'mix') return 'Daily Mix';
+  if (name === 'popular') return 'Popular songs';
+  if (name.startsWith('g-')) return GENRES.find((g) => 'g-' + g.key === name)?.label || 'Music';
+  if (name === 'eps' || name === 'allEps') return state.podShow?.title || 'Podcast';
+  if (name === 'newEps') return 'New episodes';
+  if (name === 'radio' || name === 'homeRadio' || name === 'favStations' || name === 'sRadio') return 'Live Radio';
+  if (name === 'surahs') return 'Quran';
+  if (name === 'pl') return state.playlists.find((p) => p.id === state.openPlaylist)?.name || 'Playlist';
+  if (name === 'history') return 'Recently played';
+  if (name === 'search' || name === 'sSongs') return 'Search';
+  if (name === 'files') return 'My files';
+  if (name === 'downloads') return 'Downloads';
+  if (name === 'progress') return 'Continue listening';
+  return APP_NAME;
+}
+
 /* ----- Search everything ----- */
 function renderSearch() {
   main.innerHTML = `
@@ -1694,50 +1719,117 @@ function renderNow() {
     return;
   }
   const playing = !P.paused();
-  const ep = t.kind === 'episode', live = !!t.live;
-  const likeBtn = (t.kind === 'song' || t.kind === 'quran') ? `<button class="like ${isLiked(t) ? 'on' : ''}" id="nowLike" data-act="like-current" aria-label="Favorite">${ICON.heart}</button>`
-    : live ? `<button class="like ${isFavStation(t.id) ? 'on' : ''}" id="nowLike" data-act="fav-current" aria-label="Save station">${ICON.heart}</button>`
-    : ep ? dlButton(t.id, 'queueNow', 0) : '';
+  const ep = t.kind === 'episode', live = !!t.live, likeable = t.kind === 'song' || t.kind === 'quran';
+  const faved = likeable ? isLiked(t) : live ? isFavStation(t.id) : false;
+  const from = state.context || (ep ? t.artist : live ? 'Live Radio' : t.kind === 'quran' ? 'Quran' : APP_NAME);
+  const source = live ? 'Live radio' : isPreview(t) ? '30-second preview' : usesApple(t) ? 'Apple Music' : state.downloads.has(t.id) ? 'Downloaded' : t.kind === 'quran' ? 'mp3quran.net' : APP_NAME;
   lists.queueNow = [t];
-  const upNext = state.queue[state.index + 1];
   main.innerHTML = `
-    <div class="now">
-      <div class="now-bg" ${t.art ? `style="background-image:url('${esc(t.art)}')"` : ''}></div>
-      <div class="now-top"><button class="round" data-act="back" aria-label="Go back">${ICON.down}</button>
-        <div class="label">${live ? '● LIVE RADIO' : ep ? 'PODCAST' : t.kind === 'quran' ? 'QURAN' : 'NOW PLAYING'}</div>
-        <button class="round" data-act="queue" aria-label="Play queue">${ICON.queue}</button></div>
-      <div class="cover-wrap"><div class="cover ${playing ? '' : 'paused'}" id="nowCover">${t.art ? `<img src="${esc(t.art)}" alt="" onerror="this.remove()">` : ''}${live ? '<span class="live-tag">LIVE</span>' : ''}</div></div>
-      <div class="now-body">
-        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
-          <div style="min-width:0">${t.kind === 'quran' ? `<div class="now-ar" lang="ar" dir="rtl">${esc(t.arName)}</div>` : ''}<h1 class="now-title ${ep ? 'ep' : ''}">${esc(t.title)}</h1><div class="now-artist">${esc(t.artist)}</div></div>
-          ${likeBtn}
-        </div>
-        ${live ? '<div class="live-bar"><span class="live-dot"></span> Live · streaming now</div>' : `<input type="range" class="now-seek" id="nowSeek" min="0" max="1000" value="0" aria-label="Seek">
-        <div class="now-times"><span id="nowCur">0:00</span><span>${isPreview(t) ? '30-sec preview' : (usesApple(t) ? 'Apple Music' : state.downloads.has(t.id) ? 'Downloaded' : '')}</span><span id="nowDur">0:00</span></div>`}
-        <div class="now-controls">
-          ${ep ? `<button class="icon-btn" data-act="skip" data-s="-15" aria-label="Back 15 seconds">${ICON.back15}</button>`
-            : `<button class="icon-btn toggle ${state.shuffle ? 'on' : ''}" data-act="shuffle" aria-label="Shuffle" aria-pressed="${state.shuffle}" ${live ? 'disabled' : ''}>${ICON.shuffle}</button>`}
-          <button class="ctrl" data-act="prev" aria-label="Previous">${ICON.prev}</button>
-          <button class="ctrl-big" id="nowPlay" data-act="toggle" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? ICON.pause : ICON.play}</button>
-          <button class="ctrl" data-act="next" aria-label="Next">${ICON.next}</button>
-          ${ep ? `<button class="icon-btn" data-act="skip" data-s="30" aria-label="Forward 30 seconds">${ICON.fwd30}</button>`
-            : `<button class="icon-btn toggle ${state.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Repeat: ${state.repeat}" style="position:relative" ${live ? 'disabled' : ''}>${ICON.repeat}${state.repeat === 'one' ? '<span style="position:absolute;font-size:9px;font-weight:800;bottom:6px;right:8px">1</span>' : ''}</button>`}
-        </div>
-        <div class="tools">
-          <button class="tool tool-sleep ${state.sleep ? 'on' : ''}" data-act="sleep">${ICON.moon}<span data-sleep-label>${esc(sleepLabel())}</span></button>
-          <button class="tool" data-act="menu-playlist-current">${ICON.listadd}<span>Add to playlist</span></button>
-          ${ep ? `<button class="tool" data-act="speed" aria-label="Playback speed"><b>${state.speed}×</b><span>Speed</span></button>` : `<button class="tool" data-act="queue">${ICON.queue}<span>Queue</span></button>`}
-        </div>
-        ${upNext ? `<button class="upnext" data-act="queue"><span class="eyebrow" style="margin:0">Up next</span><span class="item-title">${esc(upNext.title)}</span><span class="item-sub">${esc(upNext.artist)}</span></button>` : ''}
-        <section class="lyrics" aria-label="${ep ? 'Episode notes' : live ? 'Station' : 'Lyrics'}">
-          <div class="lyrics-head"><h2>${ep ? 'NOTES' : live ? 'STATION' : t.kind === 'quran' ? 'SURAH TEXT' : 'LYRICS'}</h2><span id="lyricsNote"></span></div>
-          <div class="lyrics-lines" id="lyricsLines"></div>
-        </section>
+    <div class="np" id="np">
+      <div class="np-top">
+        <button class="np-icon" data-act="back" aria-label="Close player">${ICON.down}</button>
+        <div class="np-from"><span>PLAYING FROM</span><b>${esc(from)}</b></div>
+        <button class="np-icon" data-act="np-menu" aria-label="More options">${ICON.more}</button>
       </div>
+      <div class="np-cover ${playing ? '' : 'paused'}" id="nowCover">${t.art ? `<img src="${esc(t.art)}" alt="" onerror="this.remove()">` : `<span class="np-cover-ph">${t.kind === 'quran' ? `<span lang="ar" dir="rtl">${esc(t.arName || '')}</span>` : ICON.music}</span>`}${live ? '<span class="live-tag">LIVE</span>' : ''}</div>
+      <div class="np-meta">
+        <div class="np-text">${t.kind === 'quran' ? `<div class="now-ar" lang="ar" dir="rtl">${esc(t.arName)}</div>` : ''}<h1 class="np-title">${esc(t.title)}</h1><div class="np-artist">${esc(t.artist)}</div></div>
+        ${likeable || live ? `<button class="np-like ${faved ? 'on' : ''}" id="nowLike" data-act="${live ? 'fav-current' : 'like-current'}" aria-label="${faved ? 'Remove from Favorites' : 'Add to Favorites'}">${faved ? ICON.checkc : ICON.plusc}</button>`
+          : ep ? dlButton(t.id, 'queueNow', 0) : ''}
+      </div>
+      ${live ? '<div class="live-bar"><span class="live-dot"></span> Live · streaming now</div>' : `<input type="range" class="np-seek" id="nowSeek" min="0" max="1000" value="0" aria-label="Seek">
+      <div class="np-times"><span id="nowCur">0:00</span><span id="nowDur">0:00</span></div>`}
+      <div class="np-controls">
+        ${ep ? `<button class="np-icon" data-act="skip" data-s="-15" aria-label="Back 15 seconds">${ICON.back15}</button>`
+          : `<button class="np-icon toggle ${state.shuffle ? 'on' : ''}" data-act="shuffle" aria-label="Shuffle" aria-pressed="${state.shuffle}" ${live ? 'disabled' : ''}>${ICON.shuffle}</button>`}
+        <button class="np-skip" data-act="prev" aria-label="Previous">${ICON.prev}</button>
+        <button class="np-play" id="nowPlay" data-act="toggle" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? ICON.pause : ICON.play}</button>
+        <button class="np-skip" data-act="next" aria-label="Next">${ICON.next}</button>
+        ${ep ? `<button class="np-icon" data-act="skip" data-s="30" aria-label="Forward 30 seconds">${ICON.fwd30}</button>`
+          : `<button class="np-icon toggle ${state.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Repeat: ${state.repeat}" style="position:relative" ${live ? 'disabled' : ''}>${ICON.repeat}${state.repeat === 'one' ? '<span class="rep1">1</span>' : ''}</button>`}
+      </div>
+      <div class="np-bottom">
+        <span class="np-source">${ICON.music}<span>${esc(source)}</span>${state.sleep ? ` · <span class="gold" data-sleep-label>${esc(sleepLabel())}</span>` : ''}</span>
+        <span style="display:flex;gap:4px">
+          ${ep ? `<button class="np-icon np-speed" data-act="speed" aria-label="Playback speed">${state.speed}×</button>` : ''}
+          <button class="np-icon" data-act="share" aria-label="Share">${ICON.share}</button>
+          <button class="np-icon" data-act="queue" aria-label="Play queue">${ICON.queue}</button></span>
+      </div>
+      <section class="np-lyrics" id="npLyrics" aria-label="${ep ? 'Episode notes' : live ? 'Station' : 'Lyrics'}">
+        <div class="np-lyrics-head"><h2>${ep ? 'About this episode' : live ? 'Station' : t.kind === 'quran' ? 'Surah text' : 'Lyrics'}</h2>
+          <span id="lyricsNote"></span>
+          <span style="display:flex;gap:4px"><button class="np-icon sm" data-act="share" aria-label="Share">${ICON.share}</button>
+          <button class="np-icon sm" data-act="lyrics-full" aria-label="Full screen">${ICON.expand}</button></span></div>
+        <div class="lyrics-lines" id="lyricsLines"></div>
+      </section>
     </div>`;
   $('#nowSeek')?.addEventListener('input', (e) => seekTo(e.target.value / 1000));
+  tintFromCover(t);
   updateTime();
   if (state.lyrics.trackId === t.id) renderLyrics(); else loadLyrics(t);
+}
+// The player background takes its colour from the cover, like the big streaming apps.
+const tintCache = new Map();
+function tintFromCover(t) {
+  const np = $('#np');
+  const apply = (rgb) => { if (np && rgb) { np.style.setProperty('--tint', `rgb(${rgb.join(',')})`); np.style.setProperty('--tint-deep', `rgb(${rgb.map((v) => Math.round(v * 0.45)).join(',')})`); } };
+  if (!t.art) { apply([14, 90, 69]); return; }
+  if (tintCache.has(t.art)) { apply(tintCache.get(t.art)); return; }
+  apply([14, 90, 69]);
+  const im = new Image();
+  im.crossOrigin = 'anonymous'; im.referrerPolicy = 'no-referrer';
+  im.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 24;
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0, 24, 24);
+      const d = g.getImageData(0, 0, 24, 24).data;
+      let r = 0, gg = 0, b = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+        const w = 1 + (mx - mn) / 32;                 // favour colourful pixels over greys
+        r += d[i] * w; gg += d[i + 1] * w; b += d[i + 2] * w; n += w;
+      }
+      let rgb = [r / n, gg / n, b / n];
+      const lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+      const k = lum > 110 ? 110 / lum : lum < 50 ? Math.min(2, 50 / Math.max(lum, 1)) : 1;  // keep it dark enough for white text
+      rgb = rgb.map((v) => Math.round(Math.min(255, v * k)));
+      tintCache.set(t.art, rgb);
+      if (current()?.art === t.art) apply(rgb);
+    } catch { /* picture doesn't allow reading its colours: keep emerald */ }
+  };
+  im.src = t.art;
+}
+function showNowMenu() {
+  const t = current(); if (!t) return;
+  state.pendingTrack = t;
+  const ep = t.kind === 'episode', live = !!t.live, likeable = t.kind === 'song' || t.kind === 'quran';
+  const fav = likeable ? isLiked(t) : live ? isFavStation(t.id) : false;
+  const opt = (act, icon, label, extra = '') => `<button class="sheet-opt" data-act="${act}" ${extra}>${icon}<span>${label}</span></button>`;
+  openSheet(t.title, `
+    <div class="item" style="pointer-events:none">${live ? stationLogo(t) : img(t.art)}<span class="item-text"><span class="item-title" style="display:block">${esc(t.title)}</span><span class="item-sub" style="display:block">${esc(t.artist)}</span></span></div>
+    <div class="sheet-opts">
+      ${likeable ? opt('nm-like', fav ? ICON.checkc : ICON.heart, fav ? 'Remove from Liked Songs' : 'Like · add to Liked Songs') : ''}
+      ${live ? opt('nm-fav-station', ICON.heart, fav ? 'Remove from Favorites' : 'Add to Favorites') : ''}
+      ${!live ? opt('menu-playlist', ICON.listadd, 'Add to playlist') : opt('menu-playlist', ICON.listadd, 'Add station to playlist')}
+      ${opt('nm-queue', ICON.queue, 'Add to queue')}
+      ${opt('queue', ICON.queue, 'View queue')}
+      ${ep ? (state.downloads.has(t.id) ? opt('nm-dl-remove', ICON.trash, 'Remove download') : opt('nm-dl', ICON.download, 'Download episode')) : ''}
+      ${ep && state.podShow ? opt('nm-show', ICON.show, 'Go to podcast') : ''}
+      ${ep && isFollowed(state.podShow?.id) === false && state.podShow ? opt('nm-follow', ICON.plus, 'Follow this podcast') : ''}
+      ${ep ? opt('speed', ICON.fwd30, `Playback speed · ${state.speed}×`) : ''}
+      ${opt('sleep', ICON.moon, state.sleep ? 'Sleep timer · ' + esc(sleepLabel()) : 'Sleep timer')}
+      ${opt('share', ICON.share, 'Share')}
+      ${!live ? opt('lyrics-full', ICON.expand, ep ? 'Episode notes' : t.kind === 'quran' ? 'Surah text, full screen' : 'Lyrics, full screen') : ''}
+    </div>`);
+}
+async function shareTrack(t) {
+  if (!t) return;
+  const text = `${t.title} · ${t.artist}`;
+  const url = location.origin + location.pathname;
+  try {
+    if (navigator.share) await navigator.share({ title: t.title, text: `Listening to ${text} on ${APP_NAME}`, url });
+    else { await navigator.clipboard.writeText(`${text} · ${url}`); toast('Copied to share'); }
+  } catch { /* closed */ }
 }
 
 function refreshSettings() { if (state.view === 'settings') renderSettings(); }
@@ -1790,7 +1882,7 @@ document.addEventListener('click', (e) => {
   const list = lists[el.dataset.list];
   const i = +el.dataset.i;
   switch (act) {
-    case 'play': if (list) { setQueue(list, i); if (window.innerWidth < 960 && el.closest('.hero')) go('now'); } break;
+    case 'play': if (list) { state.context = contextFor(el.dataset.list); setQueue(list, i); if (window.innerWidth < 960 && el.closest('.hero')) go('now'); } break;
     case 'like': if (list) toggleLike(list[i]); break;
     case 'like-current': toggleLike(current()); break;
     case 'toggle': toggle(); break;
@@ -1846,6 +1938,23 @@ document.addEventListener('click', (e) => {
     case 'check-new': toast('Checking for new episodes…'); checkNewEpisodes().then(() => { if (state.view === 'favorites') renderFavorites(); toast('Up to date'); }); break;
     case 'skip': skip(+el.dataset.s); break;
     case 'sheet-close': closeSheet(); break;
+    case 'np-menu': showNowMenu(); break;
+    case 'nm-like': toggleLike(current()); closeSheet(); break;
+    case 'nm-fav-station': toggleStation(current()); closeSheet(); break;
+    case 'nm-queue': { const t = current(); state.queue.push({ ...t, id: t.id }); toast('Added to queue'); closeSheet(); break; }
+    case 'nm-dl': { const t = current(); closeSheet(); lists.queueNow = [t]; downloadEpisode(t, 'queueNow', 0); break; }
+    case 'nm-dl-remove': { const id = current()?.id; closeSheet(); removeDownload(id).then(() => { toast('Download deleted'); renderNow(); }); break; }
+    case 'nm-show': closeSheet(); location.hash = 'podcasts/show'; break;
+    case 'nm-follow': if (state.podShow) followShow(state.podShow); closeSheet(); break;
+    case 'share': closeSheet(); shareTrack(current()); break;
+    case 'lyrics-full': {
+      closeSheet();
+      const box = $('#npLyrics'); if (!box) break;
+      const on = !box.classList.contains('full'); box.classList.toggle('full', on);
+      document.body.classList.toggle('lyrics-open', on);
+      const b2 = box.querySelector('[data-act="lyrics-full"]'); if (b2) b2.innerHTML = on ? ICON.close : ICON.expand;
+      break;
+    }
     case 'queue': showQueue(); break;
     case 'q-jump': closeSheet(); playIndex(i); break;
     case 'q-remove': {
@@ -1881,7 +1990,7 @@ document.addEventListener('click', (e) => {
     case 'pl-play': case 'pl-shuffle': {
       const pl = state.playlists.find((x) => x.id === state.openPlaylist); if (!pl || !pl.tracks.length) break;
       const tracks = act === 'pl-shuffle' ? seededShuffle(pl.tracks, String(Date.now())) : pl.tracks;
-      setQueue(tracks, 0); break;
+      state.context = pl.name; setQueue(tracks, 0); break;
     }
     case 'pl-remove': {
       const pl = state.playlists.find((x) => x.id === state.openPlaylist); if (!pl) break;
@@ -1917,13 +2026,14 @@ document.addEventListener('click', (e) => {
     case 'dhikr-reset': {
       const c = counts(); Object.keys(c).forEach((k) => { if (k.startsWith(el.dataset.when + '-')) delete c[k]; }); save('dhikrCounts', c); renderAdhkar(el.dataset.when); break;
     }
-    case 'mix-play': case 'mix-shuffle': if (lists.mix?.length) { setQueue(act === 'mix-shuffle' ? seededShuffle(lists.mix, String(Date.now())) : lists.mix, 0); } break;
+    case 'mix-play': case 'mix-shuffle': state.context = 'Daily Mix'; if (lists.mix?.length) { setQueue(act === 'mix-shuffle' ? seededShuffle(lists.mix, String(Date.now())) : lists.mix, 0); } break;
     case 'search-try': { const inp = $('#allSearch'); if (inp) { inp.value = el.textContent; inp.dispatchEvent(new Event('input')); } break; }
     case 'speed': {
       const steps = [1, 1.25, 1.5, 1.75, 2, 0.75];
       state.speed = steps[(steps.indexOf(state.speed) + 1) % steps.length]; save('speed', state.speed);
       if (current()?.kind === 'episode') { audio.playbackRate = state.speed; audio.defaultPlaybackRate = state.speed; }
-      el.textContent = `Speed ${state.speed}×`;
+      if (el.classList.contains('sheet-opt')) { closeSheet(); toast(`Speed ${state.speed}×`); }
+      if (state.view === 'now') { const b = $('.np-speed'); if (b) b.textContent = `${state.speed}×`; } else el.textContent = `Speed ${state.speed}×`;
       break;
     }
     case 'pod-back': if (location.hash === '#podcasts/show') history.back(); else { state.podShow = null; renderPodcasts(); } break;

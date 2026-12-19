@@ -246,7 +246,7 @@ async function searchPodcastsMany(terms, keep) {
 // (the feed usually has the whole archive). Whichever has more episodes wins.
 async function podcastEpisodes(show, { fresh = false } = {}) {
   const fromApple = /^\d+$/.test(String(show.id)) ? appleEpisodes(show, fresh) : Promise.reject(new Error('no apple id'));
-  const fromFeed = show.feedUrl ? fetchFeed(show.feedUrl, fresh).then((f) => f.episodes.map((e) => ({ ...e, artist: show.title, art: e.art || show.art }))) : Promise.reject(new Error('no feed'));
+  const fromFeed = show.feedUrl ? fetchFeed(show.feedUrl, fresh).catch((err) => { if (/rss\.muslimcentral\.com/.test(show.feedUrl)) return fetchFeed(show.feedUrl.replace('rss.muslimcentral.com', 'rss.qurancentral.com'), fresh); throw err; }).then((f) => f.episodes.map((e) => ({ ...e, artist: show.title, art: e.art || show.art }))) : Promise.reject(new Error('no feed'));
   const [a, b] = await Promise.allSettled([fromApple, fromFeed]);
   const A = a.status === 'fulfilled' ? a.value : null, B = b.status === 'fulfilled' ? b.value : null;
   if (!A && !B) throw (a.reason || b.reason);

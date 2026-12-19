@@ -540,3 +540,12 @@ input[type=range]::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 4p
   .np-lyrics.full { left: 240px; bottom: 76px; }
 }
 @media (prefers-reduced-motion: reduce) { .np-cover.paused { transform: none; } }
+
+/* shuffle / repeat beside previous / next, like the reference */
+.np-controls .np-icon { position: relative; }
+.np-controls .np-icon svg { width: 26px; height: 26px; stroke-width: 2; }
+.np-controls .np-icon.toggle { color: #fff; }
+.np-controls .np-icon.toggle.on { color: var(--emerald); }
+.np-dot { position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--emerald); }
+.np-skip svg { width: 34px; height: 34px; }
+.np-bottom > span:last-child { flex-wrap: nowrap; }

@@ -24,12 +24,12 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 const ICON = {
   play: '<svg viewBox="0 0 24 24" class="fill"><path d="M7 4l13 8-13 8z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" class="fill"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
-  prev: '<svg viewBox="0 0 24 24" class="fill"><path d="M18 5v14L8 12z"/><rect x="5" y="5" width="2.5" height="14" rx="1"/></svg>',
-  next: '<svg viewBox="0 0 24 24" class="fill"><path d="M6 5v14l10-7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" class="fill"><path d="M19.5 4.6v14.8a.8.8 0 0 1-1.2.7L7.5 12.7a.8.8 0 0 1 0-1.4l10.8-7.4a.8.8 0 0 1 1.2.7z"/><rect x="4" y="4" width="2.6" height="16" rx="1.1"/></svg>',
+  next: '<svg viewBox="0 0 24 24" class="fill"><path d="M4.5 4.6v14.8a.8.8 0 0 0 1.2.7l10.8-7.4a.8.8 0 0 0 0-1.4L5.7 3.9a.8.8 0 0 0-1.2.7z"/><rect x="17.4" y="4" width="2.6" height="16" rx="1.1"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
-  shuffle: '<svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
-  repeat: '<svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24"><path d="M2.5 6.5h3c3.5 0 5 3 6.5 5.5s3 5.5 6.5 5.5h3M2.5 17.5h3c2 0 3.3-1 4.4-2.4M14 8.9c1.1-1.4 2.4-2.4 4.5-2.4h3M18.5 3.5l3 3-3 3M18.5 14.5l3 3-3 3"/></svg>',
+  repeat: '<svg viewBox="0 0 24 24"><path d="M9 6h8.5A3.5 3.5 0 0 1 21 9.5v3A3.5 3.5 0 0 1 17.5 16H6.5A3.5 3.5 0 0 1 3 12.5v-3A3.5 3.5 0 0 1 6.5 6H7M11 3L8 6l3 3"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -1740,13 +1740,11 @@ function renderNow() {
       ${live ? '<div class="live-bar"><span class="live-dot"></span> Live · streaming now</div>' : `<input type="range" class="np-seek" id="nowSeek" min="0" max="1000" value="0" aria-label="Seek">
       <div class="np-times"><span id="nowCur">0:00</span><span id="nowDur">0:00</span></div>`}
       <div class="np-controls">
-        ${ep ? `<button class="np-icon" data-act="skip" data-s="-15" aria-label="Back 15 seconds">${ICON.back15}</button>`
-          : `<button class="np-icon toggle ${state.shuffle ? 'on' : ''}" data-act="shuffle" aria-label="Shuffle" aria-pressed="${state.shuffle}" ${live ? 'disabled' : ''}>${ICON.shuffle}</button>`}
+        <button class="np-icon toggle ${state.shuffle ? 'on' : ''}" data-act="shuffle" aria-label="Shuffle" aria-pressed="${state.shuffle}" ${live ? 'disabled' : ''}>${ICON.shuffle}${state.shuffle ? '<i class="np-dot"></i>' : ''}</button>
         <button class="np-skip" data-act="prev" aria-label="Previous">${ICON.prev}</button>
         <button class="np-play" id="nowPlay" data-act="toggle" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? ICON.pause : ICON.play}</button>
         <button class="np-skip" data-act="next" aria-label="Next">${ICON.next}</button>
-        ${ep ? `<button class="np-icon" data-act="skip" data-s="30" aria-label="Forward 30 seconds">${ICON.fwd30}</button>`
-          : `<button class="np-icon toggle ${state.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Repeat: ${state.repeat}" style="position:relative" ${live ? 'disabled' : ''}>${ICON.repeat}${state.repeat === 'one' ? '<span class="rep1">1</span>' : ''}</button>`}
+        <button class="np-icon toggle ${state.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Repeat: ${state.repeat}" style="position:relative" ${live ? 'disabled' : ''}>${ICON.repeat}${state.repeat === 'one' ? '<span class="rep1">1</span>' : ''}${state.repeat !== 'off' ? '<i class="np-dot"></i>' : ''}</button>
       </div>
       <div class="np-bottom">
         <span class="np-source">${ICON.music}<span>${esc(source)}</span>${state.sleep ? ` · <span class="gold" data-sleep-label>${esc(sleepLabel())}</span>` : ''}</span>
@@ -1816,7 +1814,7 @@ function showNowMenu() {
       ${ep ? (state.downloads.has(t.id) ? opt('nm-dl-remove', ICON.trash, 'Remove download') : opt('nm-dl', ICON.download, 'Download episode')) : ''}
       ${ep && state.podShow ? opt('nm-show', ICON.show, 'Go to podcast') : ''}
       ${ep && isFollowed(state.podShow?.id) === false && state.podShow ? opt('nm-follow', ICON.plus, 'Follow this podcast') : ''}
-      ${ep ? opt('speed', ICON.fwd30, `Playback speed · ${state.speed}×`) : ''}
+      ${ep ? opt('speed', ICON.sparkle, `Playback speed · ${state.speed}×`) : ''}
       ${opt('sleep', ICON.moon, state.sleep ? 'Sleep timer · ' + esc(sleepLabel()) : 'Sleep timer')}
       ${opt('share', ICON.share, 'Share')}
       ${!live ? opt('lyrics-full', ICON.expand, ep ? 'Episode notes' : t.kind === 'quran' ? 'Surah text, full screen' : 'Lyrics, full screen') : ''}
@@ -1888,7 +1886,7 @@ document.addEventListener('click', (e) => {
     case 'toggle': toggle(); break;
     case 'prev': prev(); break;
     case 'next': next(); break;
-    case 'shuffle': state.shuffle = !state.shuffle; save('shuffle', state.shuffle); el.classList.toggle('on', state.shuffle); el.setAttribute('aria-pressed', state.shuffle); toast(state.shuffle ? 'Shuffle on' : 'Shuffle off'); break;
+    case 'shuffle': state.shuffle = !state.shuffle; save('shuffle', state.shuffle); if (state.view === 'now') renderNow(); else { el.classList.toggle('on', state.shuffle); el.setAttribute('aria-pressed', state.shuffle); } toast(state.shuffle ? 'Shuffle on' : 'Shuffle off'); break;
     case 'repeat': state.repeat = { off: 'all', all: 'one', one: 'off' }[state.repeat]; save('repeat', state.repeat); renderNow(); toast('Repeat: ' + state.repeat); break;
     case 'back': if (history.length > 1) history.back(); else go(state.openPlaylist ? 'library' : state.islamSub ? 'islam' : 'home'); break;
     case 'goto': go(el.dataset.view); break;

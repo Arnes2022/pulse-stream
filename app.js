@@ -544,6 +544,8 @@ function updatePlayerUI() {
   const playing = !P.paused();
   $('#pPlay').innerHTML = playing ? ICON.pause : ICON.play;
   $('#pPlay').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  const lp = $('#lyfPlay');
+  if (lp) { lp.innerHTML = playing ? ICON.pause : ICON.play; lp.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
   const np = $('#nowPlay');
   if (np) { np.innerHTML = playing ? ICON.pause : ICON.play; np.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
 
@@ -555,13 +557,16 @@ function updatePlayerUI() {
 function updateTime() {
   const d = P.duration(), c = P.time();
   const frac = d ? c / d : 0;
-  setRange($('#pSeek'), frac); setRange($('#nowSeek'), frac);
+  setRange($('#pSeek'), frac); setRange($('#nowSeek'), frac); setRange($('#lyfSeek'), frac);
   $('#pMini').style.width = (frac * 100) + '%';
   const live = !!current()?.live;
   $('#pCur').textContent = live ? '' : fmt(c); $('#pDur').textContent = live ? 'LIVE' : fmt(d);
   const nc = $('#nowCur'), nd = $('#nowDur');
   if (nc) nc.textContent = live ? '' : fmt(c);
   if (nd) nd.textContent = live ? '' : (isFinite(d) && d > 0 ? '-' + fmt(d - c) : '0:00');
+  const lc = $('#lyfCur'), ld = $('#lyfDur');
+  if (lc) lc.textContent = fmt(c);
+  if (ld) ld.textContent = isFinite(d) && d > 0 ? '-' + fmt(d - c) : '0:00';
   syncLyrics(c);
   const t = current();
   if (t && t.kind === 'episode' && d && Math.floor(c) % 5 === 0) {
@@ -1757,14 +1762,21 @@ function renderNow() {
           <button class="np-icon" data-act="queue" aria-label="Play queue">${ICON.lines}</button></span>
       </div>
       <section class="np-lyrics" id="npLyrics" aria-label="${ep ? 'Episode notes' : live ? 'Station' : 'Lyrics'}">
-        <div class="np-lyrics-head"><h2>${ep ? 'About this episode' : live ? 'Station' : t.kind === 'quran' ? 'Surah text' : 'Lyrics'}</h2>
+        <div class="lyf-top"><button class="np-icon" data-act="lyrics-full" aria-label="Close lyrics">${ICON.down}</button>
+          <div class="lyf-song"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div>
+          <button class="np-icon" data-act="share" aria-label="Share lyrics">${ICON.share2}</button></div>
+        <div class="np-lyrics-head"><button class="lyr-open" data-act="lyrics-full" aria-label="Open ${ep ? 'episode notes' : live ? 'station info' : t.kind === 'quran' ? 'surah text' : 'lyrics'} full screen"><h2>${ep ? 'About this episode' : live ? 'Station' : t.kind === 'quran' ? 'Surah text' : 'Lyrics'}</h2></button>
           <span id="lyricsNote"></span>
           <span style="display:flex;gap:8px"><button class="np-icon sm" data-act="share" aria-label="Share lyrics">${ICON.share2}</button>
           <button class="np-icon sm" data-act="lyrics-full" aria-label="Full screen">${ICON.expand}</button></span></div>
         <div class="lyrics-lines" id="lyricsLines"></div>
+        <div class="lyf-foot">${live ? '<div class="live-bar"><span class="live-dot"></span> Live</div>' : `<input type="range" class="np-seek" id="lyfSeek" min="0" max="1000" value="0" aria-label="Seek">
+          <div class="np-times"><span id="lyfCur">0:00</span><span id="lyfDur">0:00</span></div>`}
+          <div class="lyf-ctrl"><button class="np-play sm" id="lyfPlay" data-act="toggle" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? ICON.pause : ICON.play}</button></div></div>
       </section>
     </div>`;
   $('#nowSeek')?.addEventListener('input', (e) => seekTo(e.target.value / 1000));
+  $('#lyfSeek')?.addEventListener('input', (e) => seekTo(e.target.value / 1000));
   tintFromCover(t);
   updateTime();
   if (state.lyrics.trackId === t.id) renderLyrics(); else loadLyrics(t);
@@ -1948,14 +1960,7 @@ document.addEventListener('click', (e) => {
     case 'nm-show': closeSheet(); location.hash = 'podcasts/show'; break;
     case 'nm-follow': if (state.podShow) followShow(state.podShow); closeSheet(); break;
     case 'share': closeSheet(); shareTrack(current()); break;
-    case 'lyrics-full': {
-      closeSheet();
-      const box = $('#npLyrics'); if (!box) break;
-      const on = !box.classList.contains('full'); box.classList.toggle('full', on);
-      document.body.classList.toggle('lyrics-open', on);
-      const b2 = box.querySelector('[data-act="lyrics-full"]'); if (b2) b2.innerHTML = on ? ICON.close : ICON.expand;
-      break;
-    }
+    case 'lyrics-full': { closeSheet(); setLyricsFull(!$('#npLyrics')?.classList.contains('full')); break; }
     case 'queue': showQueue(); break;
     case 'q-jump': closeSheet(); playIndex(i); break;
     case 'q-remove': {
@@ -2062,7 +2067,19 @@ document.addEventListener('click', (e) => {
     case 'resume': { const p = state.progress[el.dataset.id]; if (p) setQueue([p.track], 0); break; }
   }
 });
+// Full-screen lyrics, like tapping the Lyrics card in the big streaming apps.
+function setLyricsFull(on) {
+  const box = $('#npLyrics'); if (!box) return;
+  box.classList.toggle('full', on);
+  document.body.classList.toggle('lyrics-open', on);
+  if (on) { history.pushState({ lyrics: 1 }, '', location.hash); state.lyricIdx = -2; syncLyrics(P.time()); }
+  else if (history.state && history.state.lyrics) history.back();
+}
+window.addEventListener('popstate', () => { const box = $('#npLyrics'); if (box?.classList.contains('full') && !(history.state && history.state.lyrics)) { box.classList.remove('full'); document.body.classList.remove('lyrics-open'); } });
 main.addEventListener('click', (e) => {
+  // Tapping the small Lyrics card (not a button on it) opens it full screen.
+  const card = e.target.closest('#npLyrics');
+  if (card && !card.classList.contains('full') && !e.target.closest('button')) { setLyricsFull(true); return; }
   const line = e.target.closest('.ly.clickable');
   if (!line) return;
   const L = state.lyrics;

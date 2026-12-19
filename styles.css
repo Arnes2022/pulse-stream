@@ -565,3 +565,28 @@ input[type=range]::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 4p
 .np-lyrics.full .ly { font-size: 26px; }
 .np input.np-seek { background: linear-gradient(90deg, #fff var(--p, 0%), rgba(255,255,255,.28) var(--p, 0%)); }
 .np input.np-seek::-webkit-slider-thumb { background: #fff; box-shadow: none; }
+
+/* Lyrics card works as a button; full-screen lyrics page */
+.np-lyrics { cursor: pointer; }
+.np-lyrics.full { cursor: auto; }
+.lyr-open { text-align: left; min-height: 44px; display: flex; align-items: center; }
+.lyr-open h2 { margin: 0; }
+.lyf-top, .lyf-foot { display: none; }
+.np-lyrics:not(.full) .lyrics-lines { max-height: 210px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
+.np-lyrics.full { display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom)); animation: lyfIn .3s var(--ease); }
+@keyframes lyfIn { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.np-lyrics.full .np-lyrics-head { display: none; }
+.np-lyrics.full .lyf-top { display: flex; align-items: center; gap: 8px; min-height: 56px; }
+.lyf-song { flex: 1; min-width: 0; text-align: center; display: flex; flex-direction: column; line-height: 1.3; }
+.lyf-song b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lyf-song span { font-size: 12px; color: rgba(255,255,255,.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-lyrics.full .lyrics-lines { flex: 1; max-height: none; overflow-y: auto; margin-top: 8px; padding-bottom: 30vh; -webkit-mask-image: none; mask-image: none; }
+.np-lyrics.full .ly { font-size: 28px; line-height: 1.25; padding: 8px 0; }
+.np-lyrics.full .ly.cur { font-size: 28px; }
+.np-lyrics.full .ly.plain { font-size: 17px; line-height: 1.6; }
+.np-lyrics.full .lyf-foot { display: block; padding-top: 10px; }
+.lyf-foot .np-seek { margin-top: 0; }
+.lyf-ctrl { display: flex; justify-content: center; margin-top: 8px; }
+.np-play.sm { width: 60px; height: 60px; }
+.np-play.sm svg { width: 24px; height: 24px; }
+@media (min-width: 960px) { .np-lyrics.full { left: 240px; bottom: 76px; } }

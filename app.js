@@ -1,6 +1,8 @@
-/* Pulse Stream — music, lyrics, online library and podcasts.
+/* Pulse Stream — music, lyrics, podcasts and live radio.
    Plain JavaScript, no build step. Online data:
    - Songs & podcasts: Apple iTunes Search API (30-second song previews, full podcast episodes)
+   - Podcast feeds: the show's own RSS feed when its server allows it
+   - Live radio: Radio Browser (radio-browser.info), a free community station directory
    - Lyrics: LRCLIB (free synced lyrics)
 */
 'use strict';
@@ -34,6 +36,13 @@ const ICON = {
   chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',
+  rss: '<svg viewBox="0 0 24 24"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.5" class="dot"/></svg>',
+  back15: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/><text x="12" y="15.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="currentColor" stroke="none">15</text></svg>',
+  fwd30: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/><text x="12" y="15.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="currentColor" stroke="none">30</text></svg>',
+  radio: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l10-5"/><circle cx="15" cy="14" r="2.5"/><path d="M6 12h4M6 15h4"/></svg>',
+  music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
 };
 
 /* ---------- built-in demo track (works offline) ---------- */
@@ -61,24 +70,60 @@ const GENRES = [
 // or whose name clearly matches, so the list is as complete as Apple's catalog allows.
 const ISLAM_WORDS = /islam|muslim|quran|qur'an|koran|hadith|seerah|sirah|sunnah|tafsir|tafseer|khutbah|khutba|dawah|da'wah|ramadan|salah|deen|iman|imaan|allah|prophet|sheikh|shaykh|ustadh|ustaz|masjid|mosque|fiqh|aqeedah|aqidah|dua|dhikr|القرآن|إسلام|اسلام|حديث|تفسير|سيرة/i;
 const RELIGION_GENRE = /religion|spirituality|islam|christian|judaism|buddhism|hinduism|bible|theology/i;
+const GEEZ = /[\u1200-\u137F]/;   // Amharic / Tigrinya / Ge'ez letters
+// The Islamic section opens on these four collections (pictures in assets/).
+const ISLAMIC_CATS = [
+  { key: 'reminders', label: 'Islamic Reminders', ar: 'تذكير', desc: 'Short daily reminders, faith and spirituality.', img: 'assets/cat-reminders.jpg',
+    terms: ['islamic reminders', 'daily islamic reminder', 'muslim reminders', 'islamic motivation', 'iman boost', 'islamic advice', 'omar suleiman', 'mufti menk', 'yaqeen', 'deen reminder'],
+    keep: (s) => ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' ')) },
+  { key: 'quran', label: 'Quran & Tafsir', ar: 'القرآن والتفسير', desc: 'Quran explanations and lessons.', img: 'assets/cat-quran.jpg',
+    terms: ['quran tafsir', 'tafsir', 'quran', 'quran explanation', 'quran recitation', 'tafseer', 'quran lessons', 'تفسير القرآن', 'القرآن الكريم', 'quran amharic', 'quran oromo'],
+    keep: (s) => /quran|qur'an|koran|tafsir|tafseer|tilawa|recit|surah|القرآن|قرآن|تفسير|تلاوة/i.test(s.title + ' ' + s.author) },
+  { key: 'prophets', label: 'Stories of the Prophets', ar: 'قصص الأنبياء', desc: 'Islamic history and prophetic stories.', img: 'assets/cat-prophets.jpg',
+    terms: ['stories of the prophets', 'prophet stories islam', 'seerah', 'sirah', 'prophets in islam', 'islamic history', 'life of prophet muhammad', 'qasas al anbiya', 'قصص الأنبياء', 'السيرة النبوية'],
+    keep: (s) => /prophet|seerah|sirah|anbiya|history|stories|story|قصص|سيرة/i.test(s.title) && (ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' '))) },
+  { key: 'dua', label: 'Dua & Dhikr', ar: 'الدعاء والذكر', desc: 'Supplications and remembrance of Allah.', img: 'assets/cat-dua.jpg',
+    terms: ['dua', 'duas', 'dhikr', 'adhkar', 'azkar', 'islamic supplication', 'remembrance of allah', 'morning adhkar', 'أذكار', 'دعاء', 'ذكر'],
+    keep: (s) => /dua|du'a|dhikr|zikr|adhkar|azkar|supplication|remembrance|أذكار|دعاء|ذكر/i.test(s.title + ' ' + s.author) },
+];
 const POD_CATS = [
-  { label: 'Top', term: 'podcast' },
-  { label: 'Islamic', terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
+  { label: 'Islamic', islamic: true, terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
     keep: (s) => ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' ')) },
   { label: 'Muslim Central', terms: ['muslim central', 'muslimcentral', 'muslim central quran', 'muslim central lectures', 'muslim central kids', 'islam', 'islamic lectures', 'quran', 'seerah', 'tafsir', 'hadith', 'khutbah', 'mufti menk', 'omar suleiman', 'yasir qadhi', 'nouman ali khan', 'bilal assad', 'hamza yusuf', 'abdul nasir jangda', 'tim humble', 'navaid aziz', 'mohammed hoblos', 'ali hammuda', 'muhammad alshareef'],
     keep: (s) => /muslim ?central/i.test(s.author) },
   { label: 'Quran', terms: ['quran', 'quran recitation', 'quran tafsir', 'tafsir', 'quran translation', 'koran', 'القرآن الكريم', 'تلاوة', 'تفسير القرآن', 'quran amharic', 'quran oromo'],
     keep: (s) => /quran|qur'an|koran|tafsir|tafseer|tilawa|recit|surah|القرآن|قرآن|تفسير|تلاوة/i.test(s.title + ' ' + s.author) },
+  { label: 'Ethiopian & Amharic', terms: ['amharic', 'amharic podcast', 'ethiopia', 'ethiopian', 'ethiopian podcast', 'habesha', 'addis ababa', 'አማርኛ', 'ኢትዮጵያ', 'afaan oromoo', 'oromo', 'tigrinya', 'eritrea', 'ethiopian news', 'amharic islam'],
+    keep: (s) => /amharic|ethiopia|ethiopian|habesha|addis|oromo|oromia|afaan|tigrinya|tigray|eritrea|ኢትዮጵያ/i.test(s.title + ' ' + s.author) || GEEZ.test(s.title + ' ' + s.author) },
+  { label: 'International', terms: ['podcast', 'news', 'history', 'society culture', 'true crime', 'comedy', 'science', 'health', 'technology', 'documentary'] },
+  { label: 'Business & Education', terms: ['business', 'entrepreneur', 'startup', 'investing', 'education', 'learning', 'self improvement', 'language learning', 'career', 'productivity'],
+    keep: (s) => /business|education|economics|career|entrepreneur|management|marketing|investing|self-improvement|language|courses|how to|science/i.test(s.genres.join(' ')) },
   { label: 'Religion', terms: ['religion', 'spirituality', 'faith', 'islam', 'christianity', 'bible', 'sermon', 'theology', 'judaism', 'prayer', 'religious history', 'comparative religion'],
     keep: (s) => RELIGION_GENRE.test(s.genres.join(' ')) || ISLAM_WORDS.test(s.title) },
-  { label: 'Stories', term: 'stories' }, { label: 'Learning', term: 'education' },
-  { label: 'Music', term: 'music podcast' }, { label: 'Business', term: 'business' },
+  { label: 'Stories', term: 'stories' }, { label: 'Music', term: 'music podcast' },
+];
+// Order of the chips: the four main collections first.
+{ const first = ['Islamic', 'Ethiopian & Amharic', 'International', 'Business & Education'];
+  const rank = (c) => (first.includes(c.label) ? first.indexOf(c.label) : 99);
+  POD_CATS.sort((x, y) => rank(x) - rank(y)); }
+ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
+
+// Live radio collections (Radio Browser). Each runs a few searches and merges them.
+const RADIO_CATS = [
+  { label: 'Islamic & Quran', q: [{ tag: 'quran' }, { tag: 'islam' }, { tag: 'islamic' }, { tag: 'koran' }, { tag: 'quran radio' }, { tag: 'nasheed' }, { tag: 'القرآن الكريم' }, { name: 'quran' }] },
+  { label: 'Ethiopia', q: [{ countrycode: 'ET' }, { language: 'amharic' }, { language: 'oromo' }, { language: 'tigrinya' }, { tag: 'ethiopia' }, { tag: 'amharic' }] },
+  { label: 'International', q: [{}] },
+  { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
+  { label: 'Arabic', q: [{ language: 'arabic' }] },
 ];
 const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--red)', 'var(--pink)', 'var(--grey)'];
 
 /* ---------- state ---------- */
 const state = {
-  view: 'home', libTab: 'browse', libQuery: '', podCat: 1, podQuery: '', podShow: null, podScroll: 0,
+  view: 'home', libQuery: '', podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
+  radioCat: 0, radioQuery: '', favTab: 'songs',
+  follows: load('follows', []), latest: load('latest', {}), stations: load('stations', []),
+  downloads: new Map(), downloading: new Map(), speed: load('speed', 1),
   queue: [], index: -1, shuffle: load('shuffle', false), repeat: load('repeat', 'off'),
   liked: load('liked', []), progress: load('progress', {}), files: [],
   lyrics: { status: 'none', lines: [], plain: '', trackId: null }, lyricIdx: -1,
@@ -120,7 +165,7 @@ async function searchSongs(term, limit = 25) {
 async function searchPodcasts(term, limit = 15) {
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, media: 'podcast', entity: 'podcast', limit })}`;
   const d = await getJSON(url);
-  return (d.results || []).map((r) => ({ id: r.collectionId, title: r.collectionName || '', author: r.artistName || '', art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName, genres: r.genres || [r.primaryGenreName || ''], episodes: r.trackCount || 0 }));
+  return (d.results || []).map((r) => ({ id: r.collectionId, title: r.collectionName || '', author: r.artistName || '', art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName, genres: r.genres || [r.primaryGenreName || ''], episodes: r.trackCount || 0, feedUrl: r.feedUrl || '' }));
 }
 // Runs several searches together, merges them, drops duplicates and keeps only matching shows.
 async function searchPodcastsMany(terms, keep) {
@@ -136,8 +181,19 @@ async function searchPodcastsMany(terms, keep) {
   }));
   return [...seen.values()].sort((a, b) => b.score - a.score);
 }
-async function podcastEpisodes(show) {
+// Episodes: Apple's list, and the show's own RSS feed when its server lets other sites read it
+// (the feed usually has the whole archive). Whichever has more episodes wins.
+async function podcastEpisodes(show, { fresh = false } = {}) {
+  const fromApple = /^\d+$/.test(String(show.id)) ? appleEpisodes(show, fresh) : Promise.reject(new Error('no apple id'));
+  const fromFeed = show.feedUrl ? fetchFeed(show.feedUrl, fresh).then((f) => f.episodes.map((e) => ({ ...e, artist: show.title, art: e.art || show.art }))) : Promise.reject(new Error('no feed'));
+  const [a, b] = await Promise.allSettled([fromApple, fromFeed]);
+  const A = a.status === 'fulfilled' ? a.value : null, B = b.status === 'fulfilled' ? b.value : null;
+  if (!A && !B) throw (a.reason || b.reason);
+  return (B && (!A || B.length > A.length)) ? B : A;
+}
+async function appleEpisodes(show, fresh) {
   const url = `https://itunes.apple.com/lookup?${new URLSearchParams({ id: show.id, entity: 'podcastEpisode', limit: 200 })}`;
+  if (fresh) cache.delete(url);
   const d = await getJSON(url);
   return (d.results || []).filter((r) => r.wrapperType === 'podcastEpisode' && r.episodeUrl).map((r) => ({
     id: 'ep-' + r.trackId, kind: 'episode', title: r.trackName, artist: show.title, art: r.artworkUrl600 || show.art,
@@ -145,6 +201,80 @@ async function podcastEpisodes(show) {
     date: r.releaseDate, description: r.description || r.shortDescription || '',
   })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
+/* ---------- RSS feeds ---------- */
+const hashId = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const xtag = (el, name) => el.getElementsByTagName(name)[0] || null;
+const xtext = (el, name) => (xtag(el, name)?.textContent || '').trim();
+function parseDuration(v) {
+  if (!v) return 0;
+  if (/^\d+$/.test(v)) return +v;
+  return v.split(':').reduce((acc, x) => acc * 60 + (parseFloat(x) || 0), 0);
+}
+async function fetchFeed(url, fresh = false) {
+  const key = 'feed:' + url;
+  if (!fresh && cache.has(key)) return cache.get(key);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  let text;
+  try {
+    const r = await fetch(url, { signal: ctl.signal, referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    text = await r.text();
+  } finally { clearTimeout(timer); }
+  const xml = new DOMParser().parseFromString(text, 'text/xml');
+  const ch = xtag(xml, 'channel');
+  if (!ch || xtag(xml, 'parsererror')) throw new Error('not a podcast feed');
+  const chArt = xtag(ch, 'itunes:image')?.getAttribute('href') || xtext(xtag(ch, 'image') || ch, 'url');
+  const show = {
+    id: 'rss-' + hashId(url), title: xtext(ch, 'title') || url, author: xtext(ch, 'itunes:author') || xtext(ch, 'managingEditor'),
+    art: chArt, feedUrl: url, genres: [xtag(ch, 'itunes:category')?.getAttribute('text') || 'Podcast'], genre: xtag(ch, 'itunes:category')?.getAttribute('text') || '',
+  };
+  const episodes = [...xml.getElementsByTagName('item')].map((it) => {
+    const enc = xtag(it, 'enclosure');
+    const src = enc?.getAttribute('url') || '';
+    const date = xtext(it, 'pubDate');
+    return {
+      id: 'rss-' + hashId(xtext(it, 'guid') || src), kind: 'episode', title: xtext(it, 'title'), artist: show.title,
+      art: xtag(it, 'itunes:image')?.getAttribute('href') || chArt, src, duration: parseDuration(xtext(it, 'itunes:duration')),
+      preview: false, date: date ? new Date(date).toISOString() : '', description: xtext(it, 'description') || xtext(it, 'itunes:summary'),
+    };
+  }).filter((e) => e.src && (!enc_is_video(e.src))).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const out = { show, episodes };
+  cache.set(key, out);
+  return out;
+}
+function enc_is_video(u) { return /\.(mp4|m4v|mov)(\?|$)/i.test(u); }
+
+/* ---------- live radio (Radio Browser) ---------- */
+const RB_HOSTS = ['de1.api.radio-browser.info', 'fi1.api.radio-browser.info', 'de2.api.radio-browser.info', 'nl1.api.radio-browser.info', 'at1.api.radio-browser.info'];
+let rbHost = 0;
+async function radioSearch(params) {
+  const qs = new URLSearchParams({ hidebroken: 'true', order: 'clickcount', reverse: 'true', limit: '80', ...params });
+  for (let n = 0; n < RB_HOSTS.length; n++) {
+    const host = RB_HOSTS[(rbHost + n) % RB_HOSTS.length];
+    try { const d = await getJSON(`https://${host}/json/stations/search?${qs}`); rbHost = (rbHost + n) % RB_HOSTS.length; return d; } catch { /* try the next server */ }
+  }
+  throw new Error('radio offline');
+}
+// Only stations a phone browser can play: a secure (https) stream in MP3 or AAC.
+const playableStation = (s) => /^https:/i.test(s.url_resolved || '') && !+s.hls && /^(mp3|aac|aac\+|mpeg|unknown|)$/i.test(String(s.codec || '').trim());
+const mapStation = (s) => ({
+  id: 'radio-' + s.stationuuid, kind: 'radio', live: true, title: (s.name || 'Radio').trim(),
+  artist: [s.country, (s.tags || '').split(',').filter(Boolean).slice(0, 2).join(', ')].filter(Boolean).join(' · ') || 'Live radio',
+  art: /^https:/i.test(s.favicon || '') ? s.favicon : '', src: s.url_resolved, codec: s.codec, bitrate: s.bitrate,
+  country: s.country, language: s.language, tags: s.tags, homepage: s.homepage, votes: s.clickcount || 0,
+});
+async function radioMany(queries) {
+  const runs = await Promise.allSettled(queries.map((q) => radioSearch(q)));
+  if (runs.every((r) => r.status === 'rejected')) throw new Error('offline');
+  const seen = new Map();
+  runs.forEach((r) => r.status === 'fulfilled' && r.value.forEach((s) => { if (playableStation(s) && !seen.has(s.stationuuid)) seen.set(s.stationuuid, s); }));
+  // Drop near-duplicates that share a stream address, keep the most listened first.
+  const byUrl = new Map();
+  [...seen.values()].sort((a, b) => (b.clickcount || 0) - (a.clickcount || 0)).forEach((s) => { const k = s.url_resolved.replace(/[?#].*$/, ''); if (!byUrl.has(k)) byUrl.set(k, s); });
+  return [...byUrl.values()].map(mapStation);
+}
+
 async function fetchLyrics(t) {
   const q = new URLSearchParams({ track_name: t.title, artist_name: t.artist });
   const res = await getJSON('https://lrclib.net/api/search?' + q);
@@ -275,7 +405,9 @@ function playIndex(i) {
     });
   } else {
     if (AM.music && AM.music.isPlaying) AM.music.pause();
-    audio.src = t.src;
+    audio.src = state.downloads.get(t.id)?.url || t.src;
+    const rate = t.kind === 'episode' ? state.speed : 1;
+    audio.defaultPlaybackRate = rate; audio.playbackRate = rate;
     const saved = t.kind === 'episode' && state.progress[t.id];
     audio.addEventListener('loadedmetadata', function once() {
       audio.removeEventListener('loadedmetadata', once);
@@ -327,7 +459,13 @@ function setMediaSession(t) {
   navigator.mediaSession.setActionHandler('pause', () => P.pause());
   navigator.mediaSession.setActionHandler('previoustrack', prev);
   navigator.mediaSession.setActionHandler('nexttrack', () => next());
+  try {
+    navigator.mediaSession.setActionHandler('seekbackward', t.live ? null : () => skip(-15));
+    navigator.mediaSession.setActionHandler('seekforward', t.live ? null : () => skip(30));
+    navigator.mediaSession.setActionHandler('seekto', t.live ? null : (d) => P.seek(d.seekTime));
+  } catch { /* not supported on this browser */ }
 }
+function skip(sec) { const d = P.duration(); if (!isFinite(d)) return; P.seek(Math.max(0, Math.min(d - 1, P.time() + sec))); }
 
 function setRange(el, frac) { if (!el) return; el.value = Math.round(frac * 1000); el.style.setProperty('--p', (frac * 100).toFixed(2) + '%'); }
 
@@ -339,6 +477,7 @@ function updatePlayerUI() {
   $('#pArt').src = t.art || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   $('#pTitle').textContent = t.title;
   $('#pArtist').textContent = t.artist;
+  bar.classList.toggle('live', !!t.live);
   const playing = !P.paused();
   $('#pPlay').innerHTML = playing ? ICON.pause : ICON.play;
   $('#pPlay').setAttribute('aria-label', playing ? 'Pause' : 'Play');
@@ -353,10 +492,11 @@ function updateTime() {
   const frac = d ? c / d : 0;
   setRange($('#pSeek'), frac); setRange($('#nowSeek'), frac);
   $('#pMini').style.width = (frac * 100) + '%';
-  $('#pCur').textContent = fmt(c); $('#pDur').textContent = fmt(d);
+  const live = !!current()?.live;
+  $('#pCur').textContent = live ? '' : fmt(c); $('#pDur').textContent = live ? 'LIVE' : fmt(d);
   const nc = $('#nowCur'), nd = $('#nowDur');
-  if (nc) nc.textContent = fmt(c);
-  if (nd) nd.textContent = fmt(d);
+  if (nc) nc.textContent = live ? '' : fmt(c);
+  if (nd) nd.textContent = live ? '' : fmt(d);
   syncLyrics(c);
   const t = current();
   if (t && t.kind === 'episode' && d && Math.floor(c) % 5 === 0) {
@@ -378,6 +518,11 @@ audio.addEventListener('error', () => {
   if (!audio.getAttribute('src')) return;
   const t = current();
   if (t && t.kind === 'episode') { toast('This episode’s website didn’t let it play here. Tap the title to open it.'); state.failed = t.id; updatePlayerUI(); return; }
+  if (t && t.kind === 'radio') {
+    if (state.queue.length > 1 && !t.skipped) { t.skipped = true; toast('This station isn’t on air right now. Trying the next one…'); setTimeout(() => next(), 1200); }
+    else toast('This station isn’t on air right now.');
+    return;
+  }
   if (state.queue.length > 1) { toast('This track couldn’t be played. Skipping…'); setTimeout(() => next(true), 1200); }
   else toast('This track couldn’t be played.');
 });
@@ -402,6 +547,10 @@ async function loadLyrics(t) {
   renderLyrics();
   if (t.lrc) { state.lyrics = { status: 'synced', lines: t.lrc, plain: '', trackId: t.id }; renderLyrics(); return; }
   if (t.kind === 'episode') { state.lyrics = { status: 'episode', lines: [], plain: t.description, trackId: t.id }; renderLyrics(); return; }
+  if (t.kind === 'radio') {
+    const info = [t.country && 'Country: ' + t.country, t.language && 'Language: ' + t.language, t.codec && 'Stream: ' + t.codec + (t.bitrate ? ' · ' + t.bitrate + ' kbps' : ''), t.tags && 'Tags: ' + t.tags.split(',').slice(0, 6).join(', ')].filter(Boolean).join('\n');
+    state.lyrics = { status: 'radio', lines: [], plain: info || 'Live radio', trackId: t.id }; renderLyrics(); return;
+  }
   try {
     const r = await fetchLyrics(t);
     if (current()?.id !== t.id) return;
@@ -424,11 +573,11 @@ function renderLyrics() {
   if (!box) return;
   const L = state.lyrics;
   state.lyricIdx = -1;
-  const notes = { loading: 'Loading…', synced: 'Synced', plain: 'Lyrics', episode: 'Episode notes', missing: '', error: '' };
+  const notes = { loading: 'Loading…', synced: 'Synced', plain: 'Lyrics', episode: 'Episode notes', radio: 'Live', missing: '', error: '' };
   note.textContent = L.guessed ? (L.fixed ? 'Synced by you' : 'Auto-synced · tap the line you hear') : (notes[L.status] ?? '');
   if (L.status === 'loading') box.innerHTML = '<div class="ly past">Finding lyrics…</div>';
   else if (L.status === 'synced') box.innerHTML = L.lines.map(([t, w], i) => `<div class="ly clickable" data-ly="${i}" data-t="${t}">${esc(w)}</div>`).join('');
-  else if (L.status === 'plain' || L.status === 'episode') box.innerHTML = `<div class="ly plain">${esc(stripHTML(L.plain) || 'No notes for this episode.')}</div>`;
+  else if (L.status === 'plain' || L.status === 'episode' || L.status === 'radio') box.innerHTML = `<div class="ly plain">${esc(stripHTML(L.plain) || 'No notes for this episode.')}</div>`;
   else if (L.status === 'missing') box.innerHTML = '<div class="ly past">No lyrics found for this song.</div>';
   else if (L.status === 'error') box.innerHTML = '<div class="ly past">Couldn’t load lyrics. Check your connection.</div>';
   else box.innerHTML = '';
@@ -451,29 +600,34 @@ function syncLyrics(time) {
 }
 
 /* ---------- saved files (IndexedDB, stays on this device) ---------- */
+// Two shelves: 'files' (your own music) and 'downloads' (podcast episodes saved for offline).
 const DB = {
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('pulse-stream', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' });
+      const r = indexedDB.open('pulse-stream', 2);
+      r.onupgradeneeded = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('downloads')) db.createObjectStore('downloads', { keyPath: 'id' });
+      };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });
   },
-  async run(mode, fn) {
+  async run(store, mode, fn) {
     const db = await DB.open();
     return new Promise((res, rej) => {
-      const tx = db.transaction('files', mode);
-      const req = fn(tx.objectStore('files'));
+      const tx = db.transaction(store, mode);
+      const req = fn(tx.objectStore(store));
       tx.oncomplete = () => res(req && req.result);
       tx.onerror = () => rej(tx.error);
       tx.onabort = () => rej(tx.error);
     });
   },
-  all: () => DB.run('readonly', (st) => st.getAll()),
-  put: (rec) => DB.run('readwrite', (st) => st.put(rec)),
-  del: (id) => DB.run('readwrite', (st) => st.delete(id)),
-  clear: () => DB.run('readwrite', (st) => st.clear()),
+  all: (store = 'files') => DB.run(store, 'readonly', (st) => st.getAll()),
+  put: (rec, store = 'files') => DB.run(store, 'readwrite', (st) => st.put(rec)),
+  del: (id, store = 'files') => DB.run(store, 'readwrite', (st) => st.delete(id)),
+  clear: (store = 'files') => DB.run(store, 'readwrite', (st) => st.clear()),
 };
 const fileTrack = (r) => ({ id: r.id, kind: 'file', title: r.title, artist: r.artist, art: '', duration: 0, preview: false, src: URL.createObjectURL(r.blob) });
 async function loadSavedFiles() {
@@ -481,8 +635,121 @@ async function loadSavedFiles() {
     const recs = await DB.all();
     recs.sort((a, b) => (a.added || 0) - (b.added || 0));
     state.files = recs.map(fileTrack);
-    if (state.view === 'library' && state.libTab === 'files') renderLibrary();
+    if (state.view === 'library') renderLibrary();
   } catch { /* storage not available (private window) — files work for this visit only */ }
+}
+
+/* ---------- downloaded episodes ---------- */
+async function loadDownloads() {
+  try {
+    const recs = await DB.all('downloads');
+    recs.sort((a, b) => (b.added || 0) - (a.added || 0));
+    recs.forEach((r) => state.downloads.set(r.id, { track: r.track, size: r.size || r.blob.size, url: URL.createObjectURL(r.blob), added: r.added }));
+    if (state.view === 'library') renderLibrary();
+  } catch { /* no storage */ }
+}
+function refreshDownloadButtons(id) {
+  $$(`[data-dl-id="${CSS.escape(id)}"]`).forEach((b) => { b.outerHTML = dlButton(id, b.dataset.list, b.dataset.i); });
+}
+async function downloadEpisode(t, listName, i) {
+  if (!t || state.downloads.has(t.id) || state.downloading.has(t.id)) return;
+  state.downloading.set(t.id, 0); refreshDownloadButtons(t.id);
+  try {
+    const r = await fetch(t.src, { referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const total = +r.headers.get('content-length') || 0;
+    let blob;
+    if (r.body && total) {
+      const reader = r.body.getReader(); const parts = []; let got = 0, shown = -1;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); got += value.length;
+        const pct = Math.floor(got / total * 100);
+        if (pct !== shown) { shown = pct; state.downloading.set(t.id, pct); $$(`[data-dl-id="${CSS.escape(t.id)}"] .pct`).forEach((x) => { x.textContent = pct + '%'; }); }
+      }
+      blob = new Blob(parts, { type: r.headers.get('content-type') || 'audio/mpeg' });
+    } else blob = await r.blob();
+    const track = { ...t, description: (t.description || '').slice(0, 4000) };
+    await DB.put({ id: t.id, track, blob, size: blob.size, added: Date.now() }, 'downloads');
+    state.downloads.set(t.id, { track, size: blob.size, url: URL.createObjectURL(blob), added: Date.now() });
+    toast('Downloaded · plays without internet');
+  } catch {
+    toast('This show’s server doesn’t allow saving episodes in a web app. You can still stream it.');
+  } finally {
+    state.downloading.delete(t.id); refreshDownloadButtons(t.id);
+  }
+}
+async function removeDownload(id) {
+  const d = state.downloads.get(id);
+  if (d) URL.revokeObjectURL(d.url);
+  state.downloads.delete(id);
+  await DB.del(id, 'downloads').catch(() => {});
+}
+const mb = (n) => (n / 1048576).toFixed(n > 104857600 ? 0 : 1) + ' MB';
+function dlButton(id, list, i) {
+  if (state.downloads.has(id)) return `<button class="icon-btn dl done" data-act="dl-remove" data-id="${esc(id)}" data-dl-id="${esc(id)}" data-list="${list}" data-i="${i}" aria-label="Downloaded. Tap to remove">${ICON.check}</button>`;
+  if (state.downloading.has(id)) return `<span class="icon-btn dl busy" data-dl-id="${esc(id)}" data-list="${list}" data-i="${i}" role="status"><span class="pct">${state.downloading.get(id)}%</span></span>`;
+  return `<button class="icon-btn dl" data-act="dl" data-dl-id="${esc(id)}" data-list="${list}" data-i="${i}" aria-label="Download episode">${ICON.download}</button>`;
+}
+
+/* ---------- followed podcasts: new-episode updates ---------- */
+const isFollowed = (id) => state.follows.some((f) => String(f.id) === String(id));
+function followShow(show) {
+  if (isFollowed(show.id)) {
+    state.follows = state.follows.filter((f) => String(f.id) !== String(show.id));
+    delete state.latest[show.id];
+    toast('Removed from Favorites');
+  } else {
+    const newest = (lists.eps && lists.eps[0] && lists.eps[0].date) || '';
+    state.follows.unshift({ id: show.id, title: show.title, author: show.author, art: show.art, feedUrl: show.feedUrl || '', genre: show.genre || '', seen: newest, newest });
+    if (lists.eps) state.latest[show.id] = lists.eps.slice(0, 3).map(slimEp);
+    toast('Following · new episodes will show on Home');
+  }
+  save('follows', state.follows); save('latest', state.latest); updateBadges();
+}
+const slimEp = (e) => ({ id: e.id, kind: 'episode', title: e.title, artist: e.artist, art: e.art, src: e.src, duration: e.duration, date: e.date, preview: false, description: (e.description || '').slice(0, 1500) });
+const newCount = (f) => (state.latest[f.id] || []).filter((e) => e.date && (!f.seen || e.date > f.seen)).length;
+function markSeen(id) {
+  const f = state.follows.find((x) => String(x.id) === String(id));
+  if (!f) return;
+  const top = (state.latest[id] || [])[0];
+  f.seen = (top && top.date) || f.newest || new Date().toISOString();
+  save('follows', state.follows); updateBadges();
+}
+function updateBadges() {
+  const n = state.follows.reduce((a, f) => a + newCount(f), 0);
+  $$('[data-view="podcasts"] .badge, [data-view="favorites"] .badge').forEach((b) => { b.textContent = n > 9 ? '9+' : n; b.hidden = !n; });
+}
+let checking = false;
+async function checkNewEpisodes() {
+  if (checking || !state.follows.length || !navigator.onLine) return;
+  checking = true;
+  try {
+    await Promise.allSettled(state.follows.slice(0, 30).map(async (f) => {
+      const eps = await podcastEpisodes(f, { fresh: true });
+      state.latest[f.id] = eps.slice(0, 3).map(slimEp);
+      if (eps[0]) f.newest = eps[0].date;
+    }));
+    save('latest', state.latest); save('follows', state.follows);
+    updateBadges();
+    if (state.view === 'home') renderNewEpisodes();
+  } finally { checking = false; }
+}
+function allNewEpisodes() {
+  return state.follows.flatMap((f) => (state.latest[f.id] || []).map((e) => ({ ...e, isNew: !!e.date && (!f.seen || e.date > f.seen), showId: f.id })))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 12);
+}
+
+/* ---------- favorite stations ---------- */
+const isFavStation = (id) => state.stations.some((s) => s.id === id);
+function toggleStation(st) {
+  if (!st) return;
+  if (isFavStation(st.id)) { state.stations = state.stations.filter((s) => s.id !== st.id); toast('Removed from Favorites'); }
+  else { state.stations.unshift({ ...st, skipped: undefined }); toast('Saved to Favorites'); }
+  save('stations', state.stations);
+  $$(`[data-fav-station="${CSS.escape(st.id)}"]`).forEach((b) => b.classList.toggle('on', isFavStation(st.id)));
+  const nl = $('#nowLike'); if (nl && current()?.id === st.id) nl.classList.toggle('on', isFavStation(st.id));
 }
 
 /* ---------- toast ---------- */
@@ -510,6 +777,7 @@ function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
+const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -527,25 +795,64 @@ const scrollPos = () => Math.max(main.scrollTop, window.scrollY);
 function restoreScroll(y) { if (!y) return; requestAnimationFrame(() => { main.scrollTop = y; window.scrollTo(0, y); }); }
 
 function render() {
-  const v = ['home', 'library', 'podcasts', 'now', 'settings'].includes(state.view) ? state.view : 'home';
+  const v = VIEWS.includes(state.view) ? state.view : 'home';
   state.view = v;
   $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v && !b.dataset.tab));
   main.scrollTop = 0; window.scrollTo(0, 0);
-  ({ home: renderHome, library: renderLibrary, podcasts: renderPodcasts, now: renderNow, settings: renderSettings })[v]();
+  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings })[v]();
 }
 
+const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
+const rowSkeleton = (n = 5, w = 132, h = 180) => Array.from({ length: n }, () => `<div class="skeleton" style="width:${w}px;height:${h}px;flex-shrink:0"></div>`).join('');
+const catCard = (c, i) => `<button class="cat" data-act="pod-sub" data-key="${c.key}">
+  <img src="${c.img}" alt="" loading="lazy"><span class="cat-text"><span class="cat-title">${esc(c.label)}</span>
+  <span class="cat-ar" lang="ar" dir="rtl">${esc(c.ar)}</span><span class="cat-desc">${esc(c.desc)}</span></span></button>`;
+const stationLogo = (s) => s.art ? `<img class="art st-logo" src="${esc(s.art)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'st-logo st-ph',textContent:'${esc((s.title || 'R').slice(0, 1).toUpperCase())}'}))">`
+  : `<span class="st-logo st-ph">${esc((s.title || 'R').slice(0, 1).toUpperCase())}</span>`;
+function stationRow(s, list, i) {
+  const playing = current()?.id === s.id;
+  return `<div class="item ${playing ? 'playing' : ''}" data-track-id="${esc(s.id)}">
+    <button class="item" style="min-height:0;padding:0;flex:1;min-width:0;width:auto" data-act="play" data-list="${list}" data-i="${i}">
+      ${stationLogo(s)}<span class="item-text"><span class="item-title" style="display:block">${esc(s.title)}</span><span class="item-sub" style="display:block">${esc(s.artist)}</span></span>
+    </button><button class="icon-btn heart ${isFavStation(s.id) ? 'on' : ''}" data-act="fav-station" data-list="${list}" data-i="${i}" data-fav-station="${esc(s.id)}" aria-label="Save ${esc(s.title)} to Favorites">${ICON.heart}</button></div>`;
+}
+function showRow(s, list, i) {
+  const f = state.follows.find((x) => String(x.id) === String(s.id));
+  const n = f ? newCount(f) : 0;
+  return `<button class="item" data-act="show" data-list="${list}" data-i="${i}">${img(s.art)}
+    <span class="item-text"><span class="item-title" style="display:block">${esc(s.title)}</span><span class="item-sub" style="display:block">${esc(s.author || '')}${s.genre ? ' · ' + esc(s.genre) : ''}</span></span>
+    ${n ? `<span class="new-pill">${n} new</span>` : ''}${ICON.chev}</button>`;
+}
+const epRow = (t, list, i) => itemRow(t, list, i, { extra: dlButton(t.id, list, i) });
+
+/* ----- Home ----- */
 async function renderHome() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const inProgress = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at)[0];
   main.innerHTML = `
     <div class="header"><div style="font-size:13px;font-weight:600;letter-spacing:4px">${greet.toUpperCase()}</div>
-      <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="library" aria-label="Search">${ICON.search}</button>
+      <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="music" aria-label="Search music">${ICON.search}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>
     <div class="hero" id="hero"><div class="hero-body"><div class="hero-label">FEATURED</div><h1 class="hero-title">${APP_NAME}</h1></div></div>
-    <h2 class="eyebrow">Made for you</h2>
+    ${inProgress ? continueCard(inProgress) : ''}
+    <div id="newEps"></div>
+    ${section('Islamic podcasts', 'podcasts')}
+    <div class="cats">${ISLAMIC_CATS.map(catCard).join('')}</div>
+    ${section('Live radio', 'radio')}
+    <div class="row" id="homeRadio">${rowSkeleton(5, 132, 170)}</div>
+    ${section('Made for you', 'music')}
     <div class="cards" id="cards">${GENRES.map(() => '<div class="skeleton" style="height:176px"></div>').join('')}</div>
-    <h2 class="eyebrow">Popular songs</h2>
-    <div class="row" id="popular">${Array.from({ length: 5 }, () => '<div class="skeleton" style="width:132px;height:180px;flex-shrink:0"></div>').join('')}</div>`;
+    ${section('Popular songs', 'music')}
+    <div class="row" id="popular">${rowSkeleton()}</div>`;
+  renderNewEpisodes();
+
+  radioMany(RADIO_CATS[0].q).then((st) => {
+    if (state.view !== 'home') return;
+    lists.homeRadio = st.slice(0, 12);
+    $('#homeRadio').innerHTML = lists.homeRadio.map((s, i) => `<button class="tile st-tile" style="background:${CARD_COLORS[i % CARD_COLORS.length]}" data-act="play" data-list="homeRadio" data-i="${i}">
+      <span class="st-art">${stationLogo(s)}<span class="live-tag">LIVE</span></span><span class="tile-body"><span class="tile-title" style="display:block">${esc(s.title)}</span><span class="tile-sub" style="display:block">${esc(s.country || 'Radio')}</span></span></button>`).join('') || '<div class="empty">No stations found.</div>';
+  }).catch(() => { if ($('#homeRadio')) $('#homeRadio').innerHTML = '<div class="empty">Live radio needs an internet connection.</div>'; });
 
   try {
     const popular = await searchSongs('top hits', 20);
@@ -556,8 +863,7 @@ async function renderHome() {
       <div class="hero-label">FEATURED</div><h1 class="hero-title">${esc(f.title)}</h1>
       <div style="font-size:12px;letter-spacing:3px">${esc(f.artist.toUpperCase())}</div>
       <button class="btn" data-act="play" data-list="popular" data-i="0">Listen ${ICON.play}</button></div>`;
-    $('#popular').innerHTML = popular.map((t, i) => `<button class="tile" style="background:${CARD_COLORS[i % CARD_COLORS.length]}" data-act="play" data-list="popular" data-i="${i}">
-      ${img(t.art)}<div class="tile-body"><div class="tile-title">${esc(t.title)}</div><div class="tile-sub">${esc(t.artist)}</div></div></button>`).join('');
+    $('#popular').innerHTML = popular.map((t, i) => songTile(t, 'popular', i)).join('');
   } catch {
     if (state.view !== 'home') return;
     lists.demo = [DEMO];
@@ -565,54 +871,52 @@ async function renderHome() {
       <button class="btn" data-act="play" data-list="demo" data-i="0">Listen ${ICON.play}</button></div>`;
     $('#popular').outerHTML = errorBox('Couldn’t reach the online library. Check your internet connection.');
   }
-
-  const cards = await Promise.all(GENRES.map(async (g) => {
-    try { lists['g-' + g.key] = await searchSongs(g.term, 25); } catch { lists['g-' + g.key] = []; }
-    return g;
-  }));
-  if (state.view !== 'home') return;
-  $('#cards').innerHTML = cards.map((g) => {
+  await genreCards();
+}
+const songTile = (t, list, i) => `<button class="tile" style="background:${CARD_COLORS[i % CARD_COLORS.length]}" data-act="play" data-list="${list}" data-i="${i}">
+  ${img(t.art)}<div class="tile-body"><div class="tile-title">${esc(t.title)}</div><div class="tile-sub">${esc(t.artist)}</div></div></button>`;
+async function genreCards() {
+  await Promise.all(GENRES.map(async (g) => { if (!lists['g-' + g.key]?.length) { try { lists['g-' + g.key] = await searchSongs(g.term, 25); } catch { lists['g-' + g.key] = []; } } }));
+  const box = $('#cards');
+  if (!box) return;
+  box.innerHTML = GENRES.map((g) => {
     const L = lists['g-' + g.key];
-    const first = L[0];
     return `<button class="card" style="background:${g.color}" data-act="play" data-list="g-${g.key}" data-i="0" ${L.length ? '' : 'disabled'}>
-      ${img(first?.art, 'card-photo art')}
+      ${img(L[0]?.art, 'card-photo art')}
       <span class="card-body"><span><span class="card-title" style="display:block">${esc(g.label)}</span>
       <span class="card-sub" style="display:block">${L.length ? esc(L.slice(0, 3).map((t) => t.artist).join(', ')) : 'Offline'}</span></span>
       <span class="card-play">${ICON.play}</span></span></button>`;
   }).join('');
 }
+function continueCard([id, p]) {
+  return `${section('Continue listening')}
+    <button class="continue" data-act="resume" data-id="${esc(id)}">
+      ${img(p.track.art)}
+      <span class="item-text"><span class="item-title" style="display:block">${esc(p.track.title)}</span>
+      <span style="display:block;font-size:12px">${esc(p.track.artist)} · ${fmt(p.d - p.t)} left</span>
+      <span class="bar" style="display:block"><span style="display:block;height:3px;border-radius:2px;background:#fff;width:${Math.round(p.t / p.d * 100)}%"></span></span></span>
+      <span class="card-play">${ICON.play}</span></button>`;
+}
+function renderNewEpisodes() {
+  const box = $('#newEps');
+  if (!box) return;
+  const eps = allNewEpisodes();
+  lists.newEps = eps;
+  box.innerHTML = eps.length ? `${section('New episodes', 'favorites')}<div class="list">${eps.slice(0, 5).map((t, i) => epRow({ ...t, title: (t.isNew ? '● ' : '') + t.title }, 'newEps', i)).join('')}</div>` : '';
+}
 
-async function renderLibrary() {
-  const tabs = [['browse', 'Browse'], ['saved', 'Liked songs'], ['files', 'My files']];
+/* ----- Music ----- */
+async function renderMusic() {
   main.innerHTML = `
-    <div class="header"><h1 class="h-wide">Library</h1>
+    <div class="header"><h1 class="h-wide">Music</h1>
       <button class="round" data-act="add-files" aria-label="Add music files from this device">${ICON.plus}</button></div>
-    <div class="chips" role="tablist">${tabs.map(([k, l]) => `<button class="chip ${state.libTab === k ? 'active' : ''}" role="tab" aria-selected="${state.libTab === k}" data-act="lib-tab" data-tab="${k}">${l}</button>`).join('')}</div>
-    <div id="libBody"></div>`;
-  const body = $('#libBody');
-
-  if (state.libTab === 'saved') {
-    lists.liked = state.liked;
-    body.innerHTML = `<h2 class="eyebrow">Liked songs · ${state.liked.length}</h2>` +
-      (state.liked.length ? `<div class="list">${state.liked.map((t, i) => itemRow(t, 'liked', i)).join('')}</div>`
-        : '<div class="empty">Tap the heart on any song to save it here. Liked songs stay on this device.</div>');
-    return;
-  }
-  if (state.libTab === 'files') {
-    lists.files = [DEMO, ...state.files];
-    body.innerHTML = `<h2 class="eyebrow">My files</h2>
-      <div class="list">${lists.files.map((t, i) => itemRow(t, 'files', i, t.kind === 'file' ? { extra: `<button class="icon-btn" data-act="file-remove" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.title)}">${ICON.trash}</button>` } : {})).join('')}</div>
-      <button class="btn btn-solid" style="margin-top:14px" data-act="add-files">${ICON.plus} Add music from this device</button>
-      <div class="empty">Files you add play in full with synced lyrics when LRCLIB has them. Name files “Artist - Title.mp3” for the best lyrics match. They’re saved on this device, so they’re here next time too.</div>`;
-    return;
-  }
-
-  body.innerHTML = `
-    <label class="search">${ICON.search}<input id="libSearch" type="search" placeholder="Search songs or artists" value="${esc(state.libQuery)}" aria-label="Search the online catalog"></label>
+    <label class="search">${ICON.search}<input id="libSearch" type="search" placeholder="Search songs or artists" value="${esc(state.libQuery)}" aria-label="Search songs"></label>
     <div id="results"></div>
-    <h2 class="eyebrow">Browse genres</h2>
-    <div class="genres">${GENRES.map((g) => `<button class="genre" style="background:${g.color}" data-act="genre" data-key="${g.key}"><span>${esc(g.label.toUpperCase())}</span>${img(lists['g-' + g.key]?.[0]?.art)}</button>`).join('')}</div>`;
-  const input = $('#libSearch');
+    ${section('Browse genres')}
+    <div class="genres">${GENRES.map((g) => `<button class="genre" style="background:${g.color}" data-act="genre" data-key="${g.key}"><span>${esc(g.label.toUpperCase())}</span>${img(lists['g-' + g.key]?.[0]?.art)}</button>`).join('')}</div>
+    ${section('Popular songs')}
+    <div class="row" id="popular">${rowSkeleton()}</div>
+    ${state.liked.length ? `${section('Liked songs', 'favorites')}<div class="list">${(lists.liked = state.liked).slice(0, 5).map((t, i) => itemRow(t, 'liked', i)).join('')}</div>` : ''}`;
   const run = debounce(async (q) => {
     state.libQuery = q;
     const box = $('#results');
@@ -626,68 +930,189 @@ async function renderLibrary() {
       box.innerHTML = `<h2 class="eyebrow">Results</h2>` + (res.length ? `<div class="list">${res.map((t, i) => itemRow(t, 'search', i)).join('')}</div>` : '<div class="empty">No songs found. Try another spelling.</div>');
     } catch { box.innerHTML = errorBox('Search needs an internet connection.'); }
   }, 350);
-  input.addEventListener('input', (e) => run(e.target.value));
+  $('#libSearch').addEventListener('input', (e) => run(e.target.value));
   if (state.libQuery) run(state.libQuery);
+  try {
+    const popular = lists.popular?.length ? lists.popular : (lists.popular = await searchSongs('top hits', 20));
+    if ($('#popular') && state.view === 'music') $('#popular').innerHTML = popular.map((t, i) => songTile(t, 'popular', i)).join('');
+  } catch { if ($('#popular')) $('#popular').outerHTML = errorBox('Couldn’t reach the online library.'); }
 }
 
+/* ----- Podcasts ----- */
 async function renderPodcasts() {
   if (state.podShow) return renderShow(state.podShow);
+  const cat = POD_CATS[state.podCat];
+  const activeChip = cat.sub ? cat.parent : state.podCat;
   const inProgress = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at)[0];
   main.innerHTML = `
-    <div class="header"><h1 class="h-wide">Podcasts</h1></div>
-    <label class="search">${ICON.search}<input id="podSearch" type="search" placeholder="Search podcasts" value="${esc(state.podQuery)}" aria-label="Search podcasts"></label>
-    <div class="chips">${POD_CATS.map((c, i) => `<button class="chip ${!state.podQuery && state.podCat === i ? 'active' : ''}" data-act="pod-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
-    ${inProgress ? `<h2 class="eyebrow">Continue listening</h2>
-      <button class="continue" data-act="resume" data-id="${esc(inProgress[0])}">
-        ${img(inProgress[1].track.art)}
-        <span class="item-text"><span class="item-title" style="display:block">${esc(inProgress[1].track.title)}</span>
-        <span style="display:block;font-size:12px">${esc(inProgress[1].track.artist)} · ${fmt(inProgress[1].d - inProgress[1].t)} left</span>
-        <span class="bar" style="display:block"><span style="display:block;height:3px;border-radius:2px;background:#fff;width:${Math.round(inProgress[1].t / inProgress[1].d * 100)}%"></span></span></span>
-        <span class="card-play">${ICON.play}</span></button>` : ''}
+    <div class="header"><h1 class="h-wide">Podcasts</h1>
+      <button class="round ${state.rssOpen ? 'on' : ''}" data-act="rss-toggle" aria-label="Add a podcast by RSS link" aria-expanded="${state.rssOpen}">${ICON.rss}</button></div>
+    <div class="panel rss-panel" id="rssPanel" ${state.rssOpen ? '' : 'hidden'}>
+      <label class="field-label" for="rssUrl">Add a podcast by its RSS link</label>
+      <div style="display:flex;gap:8px"><input id="rssUrl" class="field" style="margin:0;font-family:inherit;font-size:14px" type="url" placeholder="https://example.com/feed.xml" inputmode="url">
+      <button class="btn btn-solid" data-act="rss-add">Open</button></div>
+      <p class="empty" style="padding-bottom:0">Most podcast apps show the RSS link under “Share” or on the show’s website.</p>
+    </div>
+    <label class="search">${ICON.search}<input id="podSearch" type="search" placeholder="Search and discover podcasts" value="${esc(state.podQuery)}" aria-label="Search podcasts"></label>
+    <div class="chips">${POD_CATS.map((c, i) => c.sub ? '' : `<button class="chip ${!state.podQuery && activeChip === i ? 'active' : ''}" data-act="pod-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
+    ${inProgress ? continueCard(inProgress) : ''}
+    ${!state.podQuery && cat.islamic ? `${section('Islamic podcasts')}<div class="cats">${ISLAMIC_CATS.map(catCard).join('')}</div>` : ''}
+    ${!state.podQuery && cat.sub ? `<div class="crumb"><button class="chip" data-act="pod-cat" data-i="${cat.parent}">${ICON.back} Islamic</button>
+      <div class="crumb-head"><img src="${cat.img}" alt=""><div><div class="show-title">${esc(cat.label)}</div><div class="cat-ar" lang="ar" dir="rtl">${esc(cat.ar)}</div><div class="item-sub">${esc(cat.desc)}</div></div></div></div>` : ''}
     <div id="podList">${skeletonList(6)}</div>`;
   const scrollBack = state.podScroll; state.podScroll = 0;
-  const load = async (q) => {
+  const loadList = async (q) => {
     const box = $('#podList');
     box.innerHTML = skeletonList(6);
-    const cat = POD_CATS[state.podCat];
+    const c = POD_CATS[state.podCat];
     try {
-      const shows = q ? await searchPodcasts(q, 50) : (cat.terms ? await searchPodcastsMany(cat.terms, cat.keep) : await searchPodcasts(cat.term, 30));
+      const shows = q ? await searchPodcasts(q, 50) : (c.terms ? await searchPodcastsMany(c.terms, c.keep) : await searchPodcasts(c.term, 30));
       if (!$('#podList') || q !== state.podQuery.trim()) return;
       lists.shows = shows;
-      if (!shows.length) { box.innerHTML = '<div class="empty">No podcasts found.</div>'; return; }
+      if (!shows.length) { box.innerHTML = '<div class="empty">No podcasts found. You can also add one by its RSS link with the button at the top.</div>'; return; }
       const f = shows[0];
       box.innerHTML = `
-        <div class="hero" style="height:200px;margin-top:20px">${f.art ? `<img src="${esc(f.art)}" alt="">` : ''}
-          <div class="hero-body" style="align-items:flex-start;text-align:left;flex-direction:row;justify-content:space-between;align-items:flex-end">
+        ${c.sub || c.islamic ? '' : `<div class="hero" style="height:200px;margin-top:20px">${f.art ? `<img src="${esc(f.art)}" alt="">` : ''}
+          <div class="hero-body" style="text-align:left;flex-direction:row;justify-content:space-between;align-items:flex-end">
             <div style="min-width:0"><div class="hero-label">FEATURED SHOW</div>
             <div style="font-size:22px;font-weight:800;text-transform:uppercase;line-height:1.05;margin-top:4px">${esc(f.title)}</div>
             <div style="font-size:12px;margin-top:4px">${esc(f.author)}</div></div>
-            <button class="ctrl-big" style="width:52px;height:52px;flex-shrink:0" data-act="show" data-i="0" aria-label="Open ${esc(f.title)}">${ICON.chev}</button></div></div>
-        <h2 class="eyebrow">${q ? 'Results' : esc(cat.label)} · ${shows.length} shows</h2>
-        <div class="list">${shows.map((s, i) => `<button class="item" data-act="show" data-i="${i}">${img(s.art)}
-          <span class="item-text"><span class="item-title" style="display:block">${esc(s.title)}</span><span class="item-sub" style="display:block">${esc(s.author)}${s.genre ? ' · ' + esc(s.genre) : ''}</span></span>${ICON.chev}</button>`).join('')}</div>`;
+            <button class="ctrl-big" style="width:52px;height:52px;flex-shrink:0" data-act="show" data-list="shows" data-i="0" aria-label="Open ${esc(f.title)}">${ICON.chev}</button></div></div>`}
+        <h2 class="eyebrow">${q ? 'Results' : esc(c.islamic ? 'All Islamic podcasts' : c.label)} · ${shows.length} shows</h2>
+        <div class="list">${shows.map((s, i) => showRow(s, 'shows', i)).join('')}</div>`;
       restoreScroll(scrollBack);
     } catch { if ($('#podList')) box.innerHTML = errorBox('Podcasts need an internet connection.'); }
   };
-  load(state.podQuery.trim());
+  loadList(state.podQuery.trim());
   $('#podSearch').addEventListener('input', debounce((e) => {
     state.podQuery = e.target.value;
-    $$('.chips .chip').forEach((c, i) => c.classList.toggle('active', !state.podQuery.trim() && i === state.podCat));
-    load(state.podQuery.trim());
+    $$('.chips .chip').forEach((ch) => ch.classList.toggle('active', !state.podQuery.trim() && +ch.dataset.i === activeChip));
+    loadList(state.podQuery.trim());
   }, 400));
+  $('#rssUrl')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') openRss(); });
+}
+async function openRss() {
+  const input = $('#rssUrl');
+  let url = (input?.value || '').trim();
+  if (!url) { toast('Paste the podcast’s RSS link first'); return; }
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  // A secure page can only read secure feeds, so try the https address.
+  if (location.protocol === 'https:') url = url.replace(/^http:\/\//i, 'https://');
+  toast('Opening feed…');
+  try {
+    const { show, episodes } = await fetchFeed(url, true);
+    if (!episodes.length) { toast('That feed has no playable episodes.'); return; }
+    state.podShow = show; state.rssOpen = false;
+    location.hash = 'podcasts/show';
+  } catch {
+    toast('Couldn’t open that feed. Check the link, or the show’s server may not allow other apps to read it.');
+  }
 }
 
 async function renderShow(show) {
+  const followed = isFollowed(show.id);
   main.innerHTML = `
     <div class="header"><button class="round" data-act="pod-back" aria-label="Back to podcasts">${ICON.back}</button><div style="font-size:11px;font-weight:600;letter-spacing:4px">PODCAST</div><span style="width:44px"></span></div>
-    <div class="show-head">${img(show.art)}<div style="min-width:0"><div class="show-title">${esc(show.title)}</div><div class="item-sub" style="margin-top:6px">${esc(show.author)}</div></div></div>
-    <h2 class="eyebrow">Episodes</h2><div id="eps">${skeletonList(6)}</div>`;
-  try {
-    const eps = await podcastEpisodes(show);
-    if (!$('#eps')) return;
+    <div class="show-head">${img(show.art)}<div style="min-width:0"><div class="show-title">${esc(show.title)}</div><div class="item-sub" style="margin-top:6px">${esc(show.author || '')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="btn ${followed ? '' : 'btn-solid'}" id="followBtn" data-act="follow">${followed ? ICON.check + ' Following' : ICON.heart + ' Follow'}</button>
+        ${show.feedUrl ? `<a class="btn" href="${esc(show.feedUrl)}" target="_blank" rel="noopener noreferrer">${ICON.rss} RSS</a>` : ''}</div></div></div>
+    <label class="search">${ICON.search}<input id="epSearch" type="search" placeholder="Search episodes" value="${esc(state.podEpQuery)}" aria-label="Search episodes"></label>
+    <div class="sec-head"><h2 class="eyebrow" id="epCount">Episodes</h2><button class="more" data-act="play-latest">${ICON.play} Play latest</button></div>
+    <div id="eps">${skeletonList(6)}</div>`;
+  const draw = () => {
+    const q = state.podEpQuery.trim().toLowerCase();
+    const all = lists.allEps || [];
+    const eps = q ? all.filter((e) => (e.title + ' ' + stripHTML(e.description)).toLowerCase().includes(q)) : all;
     lists.eps = eps;
-    $('#eps').innerHTML = eps.length ? `<div class="list">${eps.map((t, i) => itemRow(t, 'eps', i)).join('')}</div>` : '<div class="empty">No playable episodes found for this show.</div>';
+    $('#epCount').textContent = `Episodes · ${eps.length}${q ? ' found' : ''}`;
+    $('#eps').innerHTML = eps.length ? `<div class="list">${eps.slice(0, 300).map((t, i) => epRow(t, 'eps', i)).join('')}</div>` : `<div class="empty">${q ? 'No episodes match your search.' : 'No playable episodes found for this show.'}</div>`;
+  };
+  $('#epSearch').addEventListener('input', debounce((e) => { state.podEpQuery = e.target.value; draw(); }, 200));
+  try {
+    const eps = show.id && String(show.id).startsWith('rss-') && show.feedUrl ? (await fetchFeed(show.feedUrl)).episodes.map((e) => ({ ...e, art: e.art || show.art })) : await podcastEpisodes(show);
+    if (!$('#eps')) return;
+    lists.allEps = eps;
+    if (followed) { state.latest[show.id] = eps.slice(0, 3).map(slimEp); save('latest', state.latest); markSeen(show.id); }
+    draw();
   } catch { if ($('#eps')) $('#eps').innerHTML = errorBox('Episodes need an internet connection.'); }
+}
+
+/* ----- Live radio ----- */
+async function renderRadio() {
+  main.innerHTML = `
+    <div class="header"><h1 class="h-wide">Live radio</h1><span class="on-air">● ON AIR</span></div>
+    <label class="search">${ICON.search}<input id="radioSearch" type="search" placeholder="Search stations by name" value="${esc(state.radioQuery)}" aria-label="Search radio stations"></label>
+    <div class="chips">${RADIO_CATS.map((c, i) => `<button class="chip ${!state.radioQuery && state.radioCat === i ? 'active' : ''}" data-act="radio-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
+    ${state.stations.length ? `${section('Your stations', 'favorites')}<div class="row" id="favRow">${(lists.favStations = state.stations).slice(0, 10).map((s, i) => `<button class="tile st-tile" style="background:${CARD_COLORS[i % CARD_COLORS.length]}" data-act="play" data-list="favStations" data-i="${i}"><span class="st-art">${stationLogo(s)}<span class="live-tag">LIVE</span></span><span class="tile-body"><span class="tile-title" style="display:block">${esc(s.title)}</span><span class="tile-sub" style="display:block">${esc(s.country || '')}</span></span></button>`).join('')}</div>` : ''}
+    <div id="radioList">${skeletonList(8)}</div>`;
+  const loadList = async () => {
+    const q = state.radioQuery.trim();
+    const box = $('#radioList');
+    box.innerHTML = skeletonList(8);
+    try {
+      const st = await radioMany(q ? [{ name: q }, { tag: q.toLowerCase() }] : RADIO_CATS[state.radioCat].q);
+      if (!$('#radioList') || q !== state.radioQuery.trim()) return;
+      lists.radio = st.slice(0, 150);
+      box.innerHTML = `<h2 class="eyebrow">${q ? 'Results' : esc(RADIO_CATS[state.radioCat].label)} · ${lists.radio.length} stations</h2>` +
+        (lists.radio.length ? `<div class="list">${lists.radio.map((s, i) => stationRow(s, 'radio', i)).join('')}</div>` : '<div class="empty">No stations found that can play here.</div>');
+    } catch { if ($('#radioList')) box.innerHTML = errorBox('Live radio needs an internet connection.'); }
+  };
+  loadList();
+  $('#radioSearch').addEventListener('input', debounce((e) => {
+    state.radioQuery = e.target.value;
+    $$('.chips .chip').forEach((ch, i) => ch.classList.toggle('active', !state.radioQuery.trim() && i === state.radioCat));
+    loadList();
+  }, 400));
+}
+
+/* ----- Favorites ----- */
+function renderFavorites() {
+  const n = state.follows.reduce((a, f) => a + newCount(f), 0);
+  const tabs = [['songs', `Songs · ${state.liked.length}`], ['podcasts', `Podcasts · ${state.follows.length}${n ? ` (${n} new)` : ''}`], ['stations', `Stations · ${state.stations.length}`]];
+  main.innerHTML = `
+    <div class="header"><h1 class="h-wide">Favorites</h1></div>
+    <div class="chips" role="tablist">${tabs.map(([k, l]) => `<button class="chip ${state.favTab === k ? 'active' : ''}" role="tab" aria-selected="${state.favTab === k}" data-act="fav-tab" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div id="favBody"></div>`;
+  const body = $('#favBody');
+  if (state.favTab === 'podcasts') {
+    lists.follows = state.follows;
+    const eps = allNewEpisodes(); lists.newEps = eps;
+    body.innerHTML = state.follows.length
+      ? `${eps.length ? `${section('Latest episodes')}<div class="list">${eps.map((t, i) => epRow({ ...t, title: (t.isNew ? '● ' : '') + t.title }, 'newEps', i)).join('')}</div>` : ''}
+         ${section('Shows you follow')}<div class="list">${state.follows.map((s, i) => showRow(s, 'follows', i)).join('')}</div>
+         <button class="btn" style="margin-top:12px" data-act="check-new">Check for new episodes</button>`
+      : '<div class="empty">Open any podcast and tap Follow. New episodes then appear here and on Home automatically.</div>';
+  } else if (state.favTab === 'stations') {
+    lists.favStations = state.stations;
+    body.innerHTML = state.stations.length ? `<div class="list" style="margin-top:12px">${state.stations.map((s, i) => stationRow(s, 'favStations', i)).join('')}</div>`
+      : '<div class="empty">Tap the heart next to any radio station to keep it here.</div>';
+  } else {
+    lists.liked = state.liked;
+    body.innerHTML = state.liked.length ? `<div class="list" style="margin-top:12px">${state.liked.map((t, i) => itemRow(t, 'liked', i)).join('')}</div>`
+      : '<div class="empty">Tap the heart on any song to save it here.</div>';
+  }
+}
+
+/* ----- My Library ----- */
+function renderLibrary() {
+  const prog = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at);
+  lists.progress = prog.map(([, p]) => p.track);
+  const dls = [...state.downloads.values()].sort((a, b) => (b.added || 0) - (a.added || 0));
+  lists.downloads = dls.map((d) => d.track);
+  const total = dls.reduce((a, d) => a + (d.size || 0), 0);
+  lists.files = [DEMO, ...state.files];
+  main.innerHTML = `
+    <div class="header"><h1 class="h-wide">My library</h1>
+      <button class="round" data-act="add-files" aria-label="Add music files from this device">${ICON.plus}</button></div>
+    ${prog.length ? `${section('Continue listening')}<div class="list">${prog.slice(0, 10).map(([id, p], i) => itemRow({ ...p.track, title: p.track.title }, 'progress', i, { extra: `<span class="left">${fmt(p.d - p.t)} left</span>` })).join('')}</div>` : ''}
+    ${section(`Downloaded episodes${dls.length ? ' · ' + mb(total) : ''}`)}
+    ${dls.length ? `<div class="list">${lists.downloads.map((t, i) => itemRow(t, 'downloads', i, { extra: `<button class="icon-btn" data-act="dl-remove" data-id="${esc(t.id)}" aria-label="Delete download">${ICON.trash}</button>` })).join('')}</div>`
+      : '<div class="empty">Tap the download arrow next to any episode to keep it on this device for listening without internet.</div>'}
+    ${section('My music files')}
+    <div class="list">${lists.files.map((t, i) => itemRow(t, 'files', i, t.kind === 'file' ? { extra: `<button class="icon-btn" data-act="file-remove" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.title)}">${ICON.trash}</button>` } : {})).join('')}</div>
+    <button class="btn btn-solid" style="margin-top:14px" data-act="add-files">${ICON.plus} Add music from this device</button>
+    <div class="empty">Files you add play in full with synced lyrics when LRCLIB has them. Name files “Artist - Title.mp3” for the best lyrics match.</div>`;
 }
 
 function renderNow() {
@@ -695,37 +1120,45 @@ function renderNow() {
   if (!t) {
     lists.demo = [DEMO];
     main.innerHTML = `<div class="header"><h1 class="h-wide">Now playing</h1></div>
-      <div class="empty" style="margin-top:20px">Nothing is playing yet. Pick a song from Home or the Library, or try the built-in demo, which has synced lyrics.</div>
+      <div class="empty" style="margin-top:20px">Nothing is playing yet. Pick a song, podcast or radio station, or try the built-in demo, which has synced lyrics.</div>
       <button class="btn btn-solid" data-act="play" data-list="demo" data-i="0">${ICON.play} Play demo</button>`;
     return;
   }
   const playing = !P.paused();
+  const ep = t.kind === 'episode', live = !!t.live;
+  const likeBtn = t.kind === 'song' ? `<button class="like ${isLiked(t) ? 'on' : ''}" id="nowLike" data-act="like-current" aria-label="Like">${ICON.heart}</button>`
+    : live ? `<button class="like ${isFavStation(t.id) ? 'on' : ''}" id="nowLike" data-act="fav-current" aria-label="Save station">${ICON.heart}</button>`
+    : ep ? dlButton(t.id, 'queueNow', 0) : '';
+  lists.queueNow = [t];
   main.innerHTML = `
     <div class="now">
-      <div class="now-photo">${t.art ? `<img src="${esc(t.art)}" alt="">` : ''}
+      <div class="now-photo">${t.art ? `<img src="${esc(t.art)}" alt="" onerror="this.remove()">` : ''}
         <div class="now-top"><button class="round" data-act="back" aria-label="Go back">${ICON.down}</button>
-          <div class="label">NOW PLAYING</div><span style="width:44px"></span></div></div>
+          <div class="label">${live ? '● LIVE RADIO' : ep ? 'PODCAST' : 'NOW PLAYING'}</div><span style="width:44px"></span></div></div>
       <div class="now-body">
         <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
-          <div style="min-width:0"><h1 class="now-title">${esc(t.title)}</h1><div class="now-artist">${esc(t.artist)}</div></div>
-          ${t.kind === 'song' ? `<button class="like ${isLiked(t) ? 'on' : ''}" id="nowLike" data-act="like-current" aria-label="Like">${ICON.heart}</button>` : ''}
+          <div style="min-width:0"><h1 class="now-title ${ep ? 'ep' : ''}">${esc(t.title)}</h1><div class="now-artist">${esc(t.artist)}</div></div>
+          ${likeBtn}
         </div>
-        <input type="range" class="now-seek" id="nowSeek" min="0" max="1000" value="0" aria-label="Seek">
-        <div class="now-times"><span id="nowCur">0:00</span><span>${isPreview(t) ? '30-sec preview' : (usesApple(t) ? 'Apple Music' : '')}</span><span id="nowDur">0:00</span></div>
+        ${live ? '<div class="live-bar"><span class="live-dot"></span> Live · streaming now</div>' : `<input type="range" class="now-seek" id="nowSeek" min="0" max="1000" value="0" aria-label="Seek">
+        <div class="now-times"><span id="nowCur">0:00</span><span>${isPreview(t) ? '30-sec preview' : (usesApple(t) ? 'Apple Music' : state.downloads.has(t.id) ? 'Downloaded' : '')}</span><span id="nowDur">0:00</span></div>`}
         <div class="now-controls">
-          <button class="icon-btn toggle ${state.shuffle ? 'on' : ''}" data-act="shuffle" aria-label="Shuffle" aria-pressed="${state.shuffle}">${ICON.shuffle}</button>
+          ${ep ? `<button class="icon-btn" data-act="skip" data-s="-15" aria-label="Back 15 seconds">${ICON.back15}</button>`
+            : `<button class="icon-btn toggle ${state.shuffle ? 'on' : ''}" data-act="shuffle" aria-label="Shuffle" aria-pressed="${state.shuffle}" ${live ? 'disabled' : ''}>${ICON.shuffle}</button>`}
           <button class="ctrl" data-act="prev" aria-label="Previous">${ICON.prev}</button>
           <button class="ctrl-big" id="nowPlay" data-act="toggle" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? ICON.pause : ICON.play}</button>
           <button class="ctrl" data-act="next" aria-label="Next">${ICON.next}</button>
-          <button class="icon-btn toggle ${state.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Repeat: ${state.repeat}" style="position:relative">${ICON.repeat}${state.repeat === 'one' ? '<span style="position:absolute;font-size:9px;font-weight:800;bottom:6px;right:8px">1</span>' : ''}</button>
+          ${ep ? `<button class="icon-btn" data-act="skip" data-s="30" aria-label="Forward 30 seconds">${ICON.fwd30}</button>`
+            : `<button class="icon-btn toggle ${state.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Repeat: ${state.repeat}" style="position:relative" ${live ? 'disabled' : ''}>${ICON.repeat}${state.repeat === 'one' ? '<span style="position:absolute;font-size:9px;font-weight:800;bottom:6px;right:8px">1</span>' : ''}</button>`}
         </div>
-        <section class="lyrics" aria-label="${t.kind === 'episode' ? 'Episode notes' : 'Lyrics'}">
-          <div class="lyrics-head"><h2>${t.kind === 'episode' ? 'NOTES' : 'LYRICS'}</h2><span id="lyricsNote"></span></div>
+        ${ep ? `<div style="display:flex;justify-content:center;margin-top:6px"><button class="chip" data-act="speed" aria-label="Playback speed">Speed ${state.speed}×</button></div>` : ''}
+        <section class="lyrics" aria-label="${ep ? 'Episode notes' : live ? 'Station' : 'Lyrics'}">
+          <div class="lyrics-head"><h2>${ep ? 'NOTES' : live ? 'STATION' : 'LYRICS'}</h2><span id="lyricsNote"></span></div>
           <div class="lyrics-lines" id="lyricsLines"></div>
         </section>
       </div>
     </div>`;
-  $('#nowSeek').addEventListener('input', (e) => seekTo(e.target.value / 1000));
+  $('#nowSeek')?.addEventListener('input', (e) => seekTo(e.target.value / 1000));
   updateTime();
   if (state.lyrics.trackId === t.id) renderLyrics(); else loadLyrics(t);
 }
@@ -753,6 +1186,11 @@ function renderSettings() {
       <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-solid" data-act="add-files">${ICON.plus} Add music</button>
       ${state.files.length ? '<button class="btn" data-act="files-clear">Remove all</button>' : ''}</span>
     </div>
+    <h2 class="eyebrow">Downloaded episodes</h2>
+    <div class="panel">
+      <p class="empty" style="padding-top:0">${state.downloads.size} episode${state.downloads.size === 1 ? '' : 's'} saved on this device (${mb([...state.downloads.values()].reduce((a, d) => a + (d.size || 0), 0))}).</p>
+      ${state.downloads.size ? '<button class="btn" data-act="dl-clear">Delete all downloads</button>' : ''}
+    </div>
     <h2 class="eyebrow">Lyrics</h2>
     <div class="panel">
       <p class="empty" style="padding-top:0">On 30-second previews the app guesses where the clip starts. If it’s off, tap the line you hear and the app remembers it. You’ve fixed ${fixedCount} song${fixedCount === 1 ? '' : 's'}.</p>
@@ -764,7 +1202,7 @@ function renderSettings() {
 document.addEventListener('click', (e) => {
   const nav = e.target.closest('[data-view]');
   if (nav && !nav.dataset.act) {
-    if (nav.dataset.tab) state.libTab = nav.dataset.tab;
+    if (nav.dataset.tab) state.favTab = nav.dataset.tab;
     if (nav.dataset.view === 'podcasts') state.podShow = null;
     go(nav.dataset.view);
     return;
@@ -786,7 +1224,6 @@ document.addEventListener('click', (e) => {
     case 'back': history.length > 1 ? history.back() : go('home'); break;
     case 'goto': go(el.dataset.view); break;
     case 'demo': setQueue([DEMO], 0); break;
-    case 'lib-tab': state.libTab = el.dataset.tab; renderLibrary(); break;
     case 'add-files': $('#fileInput').click(); break;
     case 'genre': {
       const g = GENRES.find((x) => x.key === el.dataset.key);
@@ -796,7 +1233,48 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'pod-cat': state.podCat = i; state.podQuery = ''; renderPodcasts(); break;
-    case 'show': state.podScroll = scrollPos(); state.podShow = lists.shows[i]; location.hash = 'podcasts/show'; break;
+    case 'pod-sub': {
+      state.podCat = POD_CATS.findIndex((c) => c.key === el.dataset.key); state.podQuery = ''; state.podShow = null;
+      if (state.view === 'podcasts' && location.hash === '#podcasts') { renderPodcasts(); main.scrollTop = 0; window.scrollTo(0, 0); } else go('podcasts');
+      break;
+    }
+    case 'show': {
+      const L = lists[el.dataset.list || 'shows'];
+      if (!L || !L[i]) break;
+      state.podScroll = scrollPos(); state.podShow = L[i]; state.podEpQuery = ''; lists.allEps = null;
+      if (state.view === 'podcasts') location.hash = 'podcasts/show'; else { state.view = 'podcasts'; location.hash = 'podcasts/show'; }
+      break;
+    }
+    case 'rss-toggle': state.rssOpen = !state.rssOpen; $('#rssPanel').hidden = !state.rssOpen; el.classList.toggle('on', state.rssOpen); el.setAttribute('aria-expanded', state.rssOpen); if (state.rssOpen) $('#rssUrl').focus(); break;
+    case 'rss-add': openRss(); break;
+    case 'follow': {
+      const show = state.podShow; if (!show) break;
+      followShow(show);
+      const on = isFollowed(show.id);
+      el.className = 'btn ' + (on ? '' : 'btn-solid'); el.innerHTML = on ? ICON.check + ' Following' : ICON.heart + ' Follow';
+      break;
+    }
+    case 'play-latest': if (lists.eps && lists.eps.length) setQueue(lists.eps, 0); break;
+    case 'dl': { const t = list && list[i]; if (t) downloadEpisode(t, el.dataset.list, i); break; }
+    case 'dl-remove': {
+      const id = el.dataset.id;
+      if (!confirmInline(el, 'Tap again to delete this download')) break;
+      removeDownload(id).then(() => { toast('Download deleted'); if (state.view === 'library') renderLibrary(); else refreshDownloadButtons(id); });
+      break;
+    }
+    case 'fav-station': if (list) toggleStation(list[i]); break;
+    case 'fav-current': toggleStation(current()); break;
+    case 'radio-cat': state.radioCat = i; state.radioQuery = ''; renderRadio(); break;
+    case 'fav-tab': state.favTab = el.dataset.tab; renderFavorites(); break;
+    case 'check-new': toast('Checking for new episodes…'); checkNewEpisodes().then(() => { if (state.view === 'favorites') renderFavorites(); toast('Up to date'); }); break;
+    case 'skip': skip(+el.dataset.s); break;
+    case 'speed': {
+      const steps = [1, 1.25, 1.5, 1.75, 2, 0.75];
+      state.speed = steps[(steps.indexOf(state.speed) + 1) % steps.length]; save('speed', state.speed);
+      if (current()?.kind === 'episode') { audio.playbackRate = state.speed; audio.defaultPlaybackRate = state.speed; }
+      el.textContent = `Speed ${state.speed}×`;
+      break;
+    }
     case 'pod-back': if (location.hash === '#podcasts/show') history.back(); else { state.podShow = null; renderPodcasts(); } break;
     case 'am-connect': {
       const box = $('#amTok');
@@ -815,6 +1293,9 @@ document.addEventListener('click', (e) => {
       state.files = state.files.filter((f) => f.id !== id);
       toast('Removed'); renderLibrary(); break;
     }
+    case 'dl-clear':
+      if (!confirmInline(el, 'Tap again to delete all downloaded episodes')) break;
+      Promise.all([...state.downloads.keys()].map(removeDownload)).then(() => { toast('Downloads deleted'); renderSettings(); }); break;
     case 'offsets-clear': state.offsets = {}; save('offsets', state.offsets); state.lyrics = { status: 'none', lines: [], plain: '', trackId: null }; toast('Lyric fixes reset'); renderSettings(); break;
     case 'resume': { const p = state.progress[el.dataset.id]; if (p) setQueue([p.track], 0); break; }
   }
@@ -869,5 +1350,14 @@ readHash();
 render();
 updatePlayerUI();
 loadSavedFiles();
+loadDownloads();
+updateBadges();
 if (amToken()) setupAppleMusic(false);
+// New episodes from followed shows: check shortly after opening, every 30 minutes,
+// and whenever the app comes back to the front or the phone goes back online.
+setTimeout(checkNewEpisodes, 2500);
+setInterval(checkNewEpisodes, 30 * 60 * 1000);
+let lastCheck = Date.now();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 10 * 60 * 1000) { lastCheck = Date.now(); checkNewEpisodes(); } });
+addEventListener('online', () => checkNewEpisodes());
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

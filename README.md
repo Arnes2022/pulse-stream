@@ -16,17 +16,27 @@ Then go to http://localhost:8000. In Chrome or Edge you can choose "Install app"
 
 To put it online, upload the whole folder to any static host, such as Netlify, GitHub Pages or Vercel.
 
-## What works
+## What's in the app
 
-- **Home:** a featured song, genre cards (Trance, Hip-Hop, Chill, Jazz) and popular songs, all pulled live from the online catalog.
-- **Now Playing:** play/pause, previous/next, seek, shuffle and repeat (all / one), plus Like. Lock-screen controls work on phones.
-- **Lyrics:** pulled automatically from LRCLIB, highlighting the current line and scrolling along.
-  - Full songs (Apple Music, your own files, the demo): exact timing. Tap a line to jump to it.
-  - 30-second previews: the app guesses where the clip starts (usually the chorus). If it's off, tap the line you're hearing. The app lines up the rest and remembers your fix for that song.
-- **Library:** search the online catalog, browse genres, see your Liked songs, and add your own music with the + button. Your music is saved on this device, so it's still there next time. Remove a song with the bin icon.
-- **Settings** (gear icon on Home, or in the sidebar): connect Apple Music, manage saved music, reset lyric fixes.
-- **Podcasts:** categories and search, open any show to see its episodes, and play full episodes. The app remembers where you stopped, under "Continue listening".
-- **Offline:** the built-in demo track "Midnight Pulse" (with synced lyrics) plays without internet.
+The menu has **Home, Music, Podcasts, Live Radio, Favorites and My Library**. On a phone they sit in the bottom tab bar; on a computer, in the sidebar.
+
+- **Home:** featured song, new episodes from podcasts you follow, the Islamic podcast collections, live radio picks, genre mixes and popular songs.
+- **Music:** search songs and artists, browse genres, and see popular songs. Online songs are 30-second previews unless Apple Music is connected (see below).
+- **Podcasts:**
+  - **Islamic** collections: Islamic Reminders, Quran & Tafsir, Stories of the Prophets, Dua & Dhikr (pictures in `assets/cat-*.jpg`). Also Muslim Central, Quran and Religion.
+  - **Ethiopian & Amharic**, **International**, and **Business & Education** podcasts.
+  - **Search and discover** any podcast, or add one with its **RSS link** (the RSS button at the top of Podcasts).
+  - Each show has an episode list with its own **episode search**, **Play latest**, and a **Follow** button.
+  - **Download** episodes (arrow next to each episode) to listen without internet. Some shows' servers don't allow downloads from a web app; those still stream.
+  - **Continue listening:** episodes pick up where you stopped.
+  - The player has 15-second back, 30-second forward and playback speed controls for episodes.
+- **New episode updates:** the app checks the shows you follow when it opens, every 30 minutes while open, and when you come back to it. New episodes get a badge on the Podcasts tab and show up on Home and in Favorites. A web app can only check while it's open; it can't send phone notifications when it's closed.
+- **Live Radio:** thousands of stations from the free Radio Browser directory: Islamic & Quran, Ethiopia (including Amharic, Oromo and Tigrinya), International, News & Talk, Arabic, plus search. Only stations that can play in a phone browser (secure MP3/AAC streams) are listed.
+- **Favorites:** liked songs, followed podcasts (with latest episodes) and saved radio stations.
+- **My Library:** continue listening, downloaded episodes, and your own music files (the + button).
+- **Background playback:** audio keeps playing with the screen off, with lock-screen controls, when the app is installed to the Home Screen.
+- **Lyrics:** from LRCLIB, following along with the song. On 30-second previews the app guesses where the clip starts; tap the line you hear to fix it.
+- **Offline:** the app itself, the built-in demo track and downloaded episodes work without internet.
 
 ## Full songs with Apple Music
 
@@ -65,4 +75,4 @@ To switch full songs on for **everyone** who uses your app, paste the token into
 - `assets/`: the demo track and app icon
 - `tools/make-apple-music-token.mjs`: makes the Apple Music developer token
 
-Online data comes from the Apple iTunes Search API, Apple MusicKit (optional) and LRCLIB (lrclib.net).
+Online data comes from the Apple iTunes Search API, podcast RSS feeds, Radio Browser (radio-browser.info), Apple MusicKit (optional) and LRCLIB (lrclib.net).

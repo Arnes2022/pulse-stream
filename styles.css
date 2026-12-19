@@ -34,7 +34,8 @@ svg.fill { fill: currentColor; stroke: none; }
 
 /* ---------- tab bar (phone) ---------- */
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 1px solid var(--chip); display: flex; justify-content: space-around; align-items: center; z-index: 20; }
-.tab { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 64px; min-height: 48px; justify-content: center; font-size: 10px; font-weight: 600; letter-spacing: 1px; color: var(--dim); }
+.tab { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 48px; justify-content: center; font-size: 9px; font-weight: 600; letter-spacing: .4px; color: var(--dim); }
+.tab svg { width: 21px; height: 21px; }
 .tab.active { color: var(--pink-light); }
 
 /* ---------- player ---------- */
@@ -75,6 +76,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .chip.active { background: var(--pink); }
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border: 1px solid #fff; font-size: 12px; font-weight: 600; letter-spacing: 1px; }
 .btn svg { width: 14px; height: 14px; }
+a.btn { color: #fff; text-decoration: none; }
 .btn-solid { background: var(--pink); border-color: var(--pink); border-radius: 22px; }
 .art { background: var(--duo); object-fit: cover; }
 .empty { color: var(--muted); font-size: 13px; padding: 12px 0; line-height: 1.5; }
@@ -176,6 +178,51 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .field { width: 100%; background: var(--chip); color: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; margin-bottom: 12px; }
 .btn[disabled] { opacity: .5; cursor: default; }
 
+/* ---------- sections, Islamic categories, radio, downloads ---------- */
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sec-head .eyebrow { flex: 1; min-width: 0; }
+.more { font-size: 12px; font-weight: 600; color: var(--pink-light); min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+.more svg { width: 12px; height: 12px; }
+.cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cat { border-radius: 20px; overflow: hidden; background: #123a2c; text-align: left; display: flex; flex-direction: column; }
+.cat img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; }
+.cat-text { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; }
+.cat-title { font-size: 14px; font-weight: 800; text-transform: uppercase; line-height: 1.15; }
+.cat-ar { font-size: 13px; color: #E9D9A6; font-family: 'Noto Naskh Arabic', 'Geeza Pro', 'Arial', serif; }
+.cat-desc { font-size: 11px; color: #CFE3DA; line-height: 1.35; }
+.crumb { margin-top: 16px; }
+.crumb .chip svg { width: 12px; height: 12px; vertical-align: -1px; }
+.crumb-head { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+.crumb-head img { width: 84px; height: 84px; border-radius: 16px; object-fit: cover; flex-shrink: 0; }
+.round.on { background: var(--pink); }
+.round svg .dot, svg .dot { fill: currentColor; stroke: none; }
+.rss-panel { margin-top: 12px; max-width: none; }
+.new-pill { font-size: 10px; font-weight: 800; background: var(--pink); border-radius: 10px; padding: 3px 7px; white-space: nowrap; }
+.badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--pink); color: #fff; font-size: 9px; font-weight: 800; line-height: 16px; text-align: center; letter-spacing: 0; }
+.badge[hidden] { display: none; }
+.nav-item { position: relative; }
+.nav-item .badge { position: static; margin-left: auto; }
+.dl.busy { cursor: default; }
+.dl .pct { font-size: 10px; font-weight: 800; color: var(--pink-light); }
+.dl.done { color: #7BD389; }
+.left { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.st-logo { width: 50px; height: 50px; border-radius: 12px; flex-shrink: 0; object-fit: contain; background: #fff; }
+.st-ph { display: grid; place-items: center; background: var(--purple); color: #fff; font-weight: 800; font-size: 20px; }
+.st-tile .st-art { position: relative; display: grid; place-items: center; width: 132px; height: 112px; background: rgba(0,0,0,.18); }
+.st-tile .st-logo { width: 72px; height: 72px; border-radius: 16px; }
+.live-tag { position: absolute; top: 8px; left: 8px; background: #E5243B; color: #fff; font-size: 9px; font-weight: 800; letter-spacing: 1px; border-radius: 6px; padding: 2px 6px; }
+.on-air { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: #FF6B7D; }
+.live-bar { display: flex; align-items: center; gap: 8px; margin-top: 18px; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #FF8FA0; text-transform: uppercase; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: #E5243B; box-shadow: 0 0 0 0 rgba(229,36,59,.6); animation: pulse 1.6s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 10px rgba(229,36,59,0); } 100% { box-shadow: 0 0 0 0 rgba(229,36,59,0); } }
+.now-title.ep { font-size: 24px; line-height: 1.15; }
+.now-controls .icon-btn svg { width: 26px; height: 26px; }
+.now-controls .icon-btn[disabled] { opacity: .3; }
+.player.live .seek, .player.live #pCur { visibility: hidden; }
+.player.live #pDur { color: #FF6B7D; font-weight: 800; }
+.like.dl { width: 46px; height: 46px; }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
 /* ---------- desktop ---------- */
 @media (min-width: 960px) {
   .app { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100vh; }
@@ -202,6 +249,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   .volume { width: 100px; }
   .mini-progress { display: none; }
   .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .st-tile .st-art { width: 170px; height: 140px; }
   .genres { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .hero { height: 320px; }
   .hero-title { font-size: 38px; }

@@ -3,7 +3,14 @@
   "short_name": "Pulse Stream",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0F0C17",
-  "theme_color": "#0F0C17",
-  "icons": [{ "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+  "background_color": "#121315",
+  "theme_color": "#121315",
+  "icons": [
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

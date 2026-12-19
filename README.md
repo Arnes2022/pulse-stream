@@ -18,25 +18,28 @@ To put it online, upload the whole folder to any static host, such as Netlify, G
 
 ## What's in the app
 
-The menu has **Home, Music, Podcasts, Live Radio, Favorites and My Library**. On a phone they sit in the bottom tab bar; on a computer, in the sidebar.
+The look is dark charcoal with emerald accents and gold highlights, with large album covers and smooth animations. The menu has **Home, Music, Podcasts, Live Radio, Favorites and My Library**; on a phone they're in the bottom bar, on a computer in the sidebar along with **Islamic** and **Now playing**.
 
-- **Home:** featured song, new episodes from podcasts you follow, the Islamic podcast collections, live radio picks, genre mixes and popular songs.
-- **Music:** search songs and artists, browse genres, and see popular songs. Online songs are 30-second previews unless Apple Music is connected (see below).
+- **Home:** your **Daily Mix**, recently played, continue listening, new episodes from shows you follow, the Islamic section, music categories, live radio, genre mixes, featured and popular songs.
+- **Daily Mix:** a new mix every day, built from the artists you like and play most. With no history yet, it starts from popular music and nasheeds.
+- **Music:** categories (Popular Music, Islamic Nasheeds, Quran Recitation, Podcasts), the Daily Mix, your playlists, and **Discover**: Trance, Hip-Hop, Chill, Jazz, Recitations, Nasheeds, Amharic, Arabic, Afrobeats, Classical, Focus and Oromo. Online songs are 30-second previews unless Apple Music is connected.
+- **Search** (magnifying glass on Home): songs, Quran recitations, podcasts and radio stations at once.
+- **Islamic section:**
+  - **Quran by surah and reciter:** all 114 surahs from 240+ reciters (mp3quran.net), with the Arabic text and English translation (Sahih International) on screen while it plays.
+  - **Morning and evening adhkar** from Hisn al-Muslim, with a tap counter that resets each day.
+  - **Islamic lectures**, **Stories of the Prophets**, **Daily duas** and the **Ramadan collection** (podcasts).
+  - **Friday reminders:** Surah Al-Kahf in one tap, a salawat counter, the sunnahs of Jumu'ah, and khutbah podcasts. A banner appears on Fridays.
+- **Player:** big cover, previous/next, shuffle, repeat, **play queue** (reorder or remove), **sleep timer** (15 minutes to 2 hours, or end of track; it fades out gently), **add to playlist**, lyrics or surah text on screen, and 15-second back, 30-second forward and speed for podcasts.
+- **My Playlists:** create, rename and delete playlists of songs, surahs, episodes or stations. Tap ⋯ next to anything for "Play next" and "Add to playlist".
 - **Podcasts:**
-  - **Islamic** collections: Islamic Reminders, Quran & Tafsir, Stories of the Prophets, Dua & Dhikr (pictures in `assets/cat-*.jpg`). Also Muslim Central, Quran and Religion.
-  - **Ethiopian & Amharic**, **International**, and **Business & Education** podcasts.
-  - **Search and discover** any podcast, or add one with its **RSS link** (the RSS button at the top of Podcasts).
-  - Each show has an episode list with its own **episode search**, **Play latest**, and a **Follow** button.
-  - **Download** episodes (arrow next to each episode) to listen without internet. Many podcast hosts (Anchor/Spotify, Buzzsprout, Muslim Central) don't allow web apps to save their files. For those, the arrow turns orange: tap it again to save the file to your phone with the browser, then add it in My Library with +. Those shows always stream normally.
-  - **Continue listening:** episodes pick up where you stopped.
-  - The player has 15-second back, 30-second forward and playback speed controls for episodes.
-- **New episode updates:** the app checks the shows you follow when it opens, every 30 minutes while open, and when you come back to it. New episodes get a badge on the Podcasts tab and show up on Home and in Favorites. A web app can only check while it's open; it can't send phone notifications when it's closed.
-- **Live Radio:** thousands of stations from the free Radio Browser directory: Islamic & Quran, Ethiopia (including Amharic, Oromo and Tigrinya), International, News & Talk, Arabic, plus search. Only stations that can play in a phone browser (secure MP3/AAC streams) are listed.
-- **Favorites:** liked songs, followed podcasts (with latest episodes) and saved radio stations.
-- **My Library:** continue listening, downloaded episodes, and your own music files (the + button).
-- **Background playback:** audio keeps playing with the screen off, with lock-screen controls, when the app is installed to the Home Screen.
-- **Lyrics:** from LRCLIB, following along with the song. On 30-second previews the app guesses where the clip starts; tap the line you hear to fix it.
-- **Offline:** the app itself, the built-in demo track and downloaded episodes work without internet.
+  - **Islamic** collections: Islamic Reminders, Quran & Tafsir, Stories of the Prophets, Dua & Dhikr. Also Ethiopian & Amharic, International, Business & Education, Muslim Central, Quran and Religion.
+  - Search, add a show by its **RSS link**, episode search, **Follow**, and **Download**.
+  - Many hosts (Anchor/Spotify, Buzzsprout, Muslim Central) block in-app downloads. For those, the arrow turns orange: tap again to save the file with the browser, then add it in My Library with +.
+- **New episode updates:** the app checks followed shows when it opens, every 30 minutes while open, and when you come back to it. New episodes get a gold badge. A web app can't send notifications while it's closed.
+- **Live Radio:** Islamic & Quran, Ethiopia, International, News & Talk and Arabic stations from Radio Browser, plus search.
+- **Favorites:** liked songs and surahs, followed podcasts, saved stations.
+- **My Library:** playlists, recently played, continue listening, downloads, and your own music files.
+- **Background playback** with lock-screen controls when installed to the Home Screen. **Offline:** the app, the demo track and downloads.
 
 ## Full songs with Apple Music
 
@@ -75,4 +78,4 @@ To switch full songs on for **everyone** who uses your app, paste the token into
 - `assets/`: the demo track and app icon
 - `tools/make-apple-music-token.mjs`: makes the Apple Music developer token
 
-Online data comes from the Apple iTunes Search API, podcast RSS feeds, Radio Browser (radio-browser.info), Apple MusicKit (optional) and LRCLIB (lrclib.net).
+Online data comes from the Apple iTunes Search API, podcast RSS feeds, Radio Browser (radio-browser.info), mp3quran.net (Quran audio), alquran.cloud (Quran text and translation), Apple MusicKit (optional) and LRCLIB (lrclib.net).

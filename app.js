@@ -43,6 +43,14 @@ const ICON = {
   fwd30: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/><text x="12" y="15.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="currentColor" stroke="none">30</text></svg>',
   radio: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M7 8l10-5"/><circle cx="15" cy="14" r="2.5"/><path d="M6 12h4M6 15h4"/></svg>',
   music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+  queue: '<svg viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7M18 15v6M15 18h6"/></svg>',
+  moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  listadd: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h7M17 14v8M13 18h8"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  sparkle: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>',
+  more: '<svg viewBox="0 0 24 24" class="fill"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
 };
 
 /* ---------- built-in demo track (works offline) ---------- */
@@ -65,7 +73,39 @@ const GENRES = [
   { key: 'hiphop', label: 'Hip-Hop', term: 'hip hop', color: 'var(--orange)' },
   { key: 'chill', label: 'Chill', term: 'chill lofi', color: 'var(--purple)' },
   { key: 'jazz', label: 'Jazz', term: 'jazz', color: 'var(--red)' },
+  // Discover: more to explore (Music tab)
+  { key: 'recite', label: 'Recitations', term: 'quran recitation', color: 'var(--teal)' },
+  { key: 'nasheed', label: 'Nasheeds', term: 'nasheed', color: 'var(--green)' },
+  { key: 'amharic', label: 'Amharic', term: 'amharic music', color: 'var(--orange)' },
+  { key: 'arabic', label: 'Arabic', term: 'arabic music', color: 'var(--red)' },
+  { key: 'afro', label: 'Afrobeats', term: 'afrobeats', color: 'var(--purple)' },
+  { key: 'classical', label: 'Classical', term: 'classical piano', color: 'var(--teal)' },
+  { key: 'focus', label: 'Focus', term: 'focus instrumental', color: 'var(--grey)' },
+  { key: 'oromo', label: 'Oromo', term: 'afaan oromoo music', color: 'var(--green)' },
 ];
+const HOME_GENRES = GENRES.slice(0, 4);
+GENRES.push(
+  { key: 'popular', label: 'Popular Music', terms: ['pop hits', 'r&b hits', 'hip hop hits', 'classic hits'], color: 'var(--purple)', hidden: true },
+  { key: 'nasheeds', label: 'Islamic Nasheeds', terms: ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'maher zain', 'sami yusuf', 'نشيد'], color: 'var(--green)', hidden: true });
+GENRES.find((g) => g.key === 'nasheed').terms = ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'نشيد'];
+const MUSIC_CATS = [
+  { label: 'Popular Music', sub: 'Pop, R&B, hip-hop, classics', img: 'assets/music-popular.jpg', act: 'genre-open', key: 'popular' },
+  { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds and vocals', img: 'assets/music-nasheeds.jpg', act: 'genre-open', key: 'nasheeds' },
+  { label: 'Quran Recitation', sub: 'Different reciters and surahs', img: 'assets/music-quran.jpg', view: 'islam/quran' },
+  { label: 'Podcasts', sub: 'Islamic and general podcasts', img: 'assets/music-podcasts.jpg', view: 'podcasts' },
+];
+async function genreSongs(g) {
+  if (lists['g-' + g.key]?.length) return lists['g-' + g.key];
+  const terms = g.terms || [g.term];
+  const runs = await Promise.allSettled(terms.map((t) => searchSongs(t, terms.length > 1 ? 20 : 30)));
+  if (runs.every((r) => r.status === 'rejected')) throw new Error('offline');
+  const seen = new Set(); const out = [];
+  // interleave the searches so the list mixes styles
+  for (let k = 0; k < 30; k++) runs.forEach((r) => { const t = r.status === 'fulfilled' && r.value[k]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } });
+  return (lists['g-' + g.key] = out);
+}
+const musicCat = (c) => `<button class="mcat" ${c.view ? `data-act="goto" data-view="${c.view}"` : `data-act="${c.act}" data-key="${c.key}"`}>
+  <img src="${c.img}" alt="" loading="lazy"><span class="mcat-title">${esc(c.label)}</span><span class="mcat-sub">${esc(c.sub)}</span></button>`;
 // Religious categories search many terms at once and keep only shows Apple files under religion,
 // or whose name clearly matches, so the list is as complete as Apple's catalog allows.
 const ISLAM_WORDS = /islam|muslim|quran|qur'an|koran|hadith|seerah|sirah|sunnah|tafsir|tafseer|khutbah|khutba|dawah|da'wah|ramadan|salah|deen|iman|imaan|allah|prophet|sheikh|shaykh|ustadh|ustaz|masjid|mosque|fiqh|aqeedah|aqidah|dua|dhikr|القرآن|إسلام|اسلام|حديث|تفسير|سيرة/i;
@@ -108,6 +148,17 @@ const POD_CATS = [
   const rank = (c) => (first.includes(c.label) ? first.indexOf(c.label) : 99);
   POD_CATS.sort((x, y) => rank(x) - rank(y)); }
 ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
+[
+  { key: 'lectures', label: 'Islamic lectures', ar: 'محاضرات إسلامية', desc: 'Talks, series and classes.', img: 'assets/cat-reminders.jpg',
+    terms: ['islamic lectures', 'islamic talks', 'muslim central', 'mufti menk', 'omar suleiman', 'yasir qadhi', 'nouman ali khan', 'hamza yusuf', 'bilal assad', 'islamic class', 'محاضرات إسلامية'],
+    keep: (s) => ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' ')) },
+  { key: 'ramadan', label: 'Ramadan collection', ar: 'رمضان', desc: 'Ramadan series, reminders and tafsir.', img: 'assets/cat-reminders.jpg',
+    terms: ['ramadan', 'ramadan series', 'ramadan reminders', 'ramadan tafsir', 'taraweeh', 'ramadan daily', 'رمضان'],
+    keep: (s) => /ramadan|ramadhan|ramazan|taraweeh|tarawih|fasting|رمضان/i.test(s.title + ' ' + s.author) && (ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam|religion/i.test(s.genres.join(' '))) },
+  { key: 'khutbah', label: 'Khutbah', ar: 'خطبة الجمعة', desc: 'Friday sermons.', img: 'assets/cat-quran.jpg',
+    terms: ['khutbah', 'jumuah khutbah', 'friday khutbah', 'friday sermon islam', 'jumma khutba', 'خطبة الجمعة'],
+    keep: (s) => /khutb|jumu|jumm|friday|sermon|خطب|جمعة/i.test(s.title + ' ' + s.author) && (ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' '))) },
+].forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
 
 // Live radio collections (Radio Browser). Each runs a few searches and merges them.
 const RADIO_CATS = [
@@ -122,7 +173,8 @@ const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--re
 /* ---------- state ---------- */
 const state = {
   view: 'home', libQuery: '', podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
-  radioCat: 0, radioQuery: '', favTab: 'songs',
+  radioCat: 0, radioQuery: '', favTab: 'songs', searchQuery: '',
+  history: load('history', []), playlists: load('playlists', []), openPlaylist: null, sleep: null,
   follows: load('follows', []), latest: load('latest', {}), stations: load('stations', []),
   downloads: new Map(), downloading: new Map(), dlBlocked: new Set(), speed: load('speed', 1),
   queue: [], index: -1, shuffle: load('shuffle', false), repeat: load('repeat', 'off'),
@@ -418,6 +470,7 @@ function playIndex(i) {
   }
   state.lyrics = { status: 'none', lines: [], plain: '', trackId: null };
   state.lyricIdx = -1;
+  addToHistory(t);
   updatePlayerUI();
   setMediaSession(t);
   if (state.view === 'now') renderNow(); else refreshPlayingMarks();
@@ -428,6 +481,7 @@ function toggle() {
 }
 function next(auto = false) {
   if (!state.queue.length) return;
+  if (auto && state.sleep && state.sleep.mode === 'track') { P.pause(); clearSleep(); toast('Sleep timer: playback stopped'); return; }
   if (state.repeat === 'one' && auto) { if (P.apple()) playIndex(state.index); else { P.seek(0); P.play(); } return; }
   let i;
   if (state.shuffle && state.queue.length > 1) { do { i = Math.floor(Math.random() * state.queue.length); } while (i === state.index); }
@@ -485,7 +539,8 @@ function updatePlayerUI() {
   const np = $('#nowPlay');
   if (np) { np.innerHTML = playing ? ICON.pause : ICON.play; np.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
   const like = $('#nowLike');
-  if (like) like.classList.toggle('on', isLiked(t));
+  if (like && (t.kind === 'song' || t.kind === 'quran')) like.classList.toggle('on', isLiked(t));
+  $('#nowCover')?.classList.toggle('paused', !playing);
   document.title = playing ? `${t.title} · ${APP_NAME}` : APP_NAME;
 }
 function updateTime() {
@@ -548,6 +603,14 @@ async function loadLyrics(t) {
   renderLyrics();
   if (t.lrc) { state.lyrics = { status: 'synced', lines: t.lrc, plain: '', trackId: t.id }; renderLyrics(); return; }
   if (t.kind === 'episode') { state.lyrics = { status: 'episode', lines: [], plain: t.description, trackId: t.id }; renderLyrics(); return; }
+  if (t.kind === 'quran') {
+    try {
+      const ayahs = await surahText(t.surah);
+      if (current()?.id !== t.id) return;
+      state.lyrics = { status: 'quran', lines: [], plain: '', ayahs, trackId: t.id };
+    } catch { state.lyrics = { status: 'error', lines: [], plain: '', trackId: t.id }; }
+    renderLyrics(); return;
+  }
   if (t.kind === 'radio') {
     const info = [t.country && 'Country: ' + t.country, t.language && 'Language: ' + t.language, t.codec && 'Stream: ' + t.codec + (t.bitrate ? ' · ' + t.bitrate + ' kbps' : ''), t.tags && 'Tags: ' + t.tags.split(',').slice(0, 6).join(', ')].filter(Boolean).join('\n');
     state.lyrics = { status: 'radio', lines: [], plain: info || 'Live radio', trackId: t.id }; renderLyrics(); return;
@@ -574,11 +637,12 @@ function renderLyrics() {
   if (!box) return;
   const L = state.lyrics;
   state.lyricIdx = -1;
-  const notes = { loading: 'Loading…', synced: 'Synced', plain: 'Lyrics', episode: 'Episode notes', radio: 'Live', missing: '', error: '' };
+  const notes = { loading: 'Loading…', synced: 'Synced', plain: 'Lyrics', episode: 'Episode notes', radio: 'Live', quran: 'Arabic · English (Sahih International)', missing: '', error: '' };
   note.textContent = L.guessed ? (L.fixed ? 'Synced by you' : 'Auto-synced · tap the line you hear') : (notes[L.status] ?? '');
   if (L.status === 'loading') box.innerHTML = '<div class="ly past">Finding lyrics…</div>';
   else if (L.status === 'synced') box.innerHTML = L.lines.map(([t, w], i) => `<div class="ly clickable" data-ly="${i}" data-t="${t}">${esc(w)}</div>`).join('');
   else if (L.status === 'plain' || L.status === 'episode' || L.status === 'radio') box.innerHTML = `<div class="ly plain">${esc(stripHTML(L.plain) || 'No notes for this episode.')}</div>`;
+  else if (L.status === 'quran') box.innerHTML = L.ayahs.map((a) => `<div class="ayah"><div class="ayah-ar" lang="ar" dir="rtl">${esc(a.ar)} <span class="ayah-n">﴿${a.k}﴾</span></div><div class="ayah-en">${a.k}. ${esc(a.en)}</div></div>`).join('');
   else if (L.status === 'missing') box.innerHTML = '<div class="ly past">No lyrics found for this song.</div>';
   else if (L.status === 'error') box.innerHTML = '<div class="ly past">Couldn’t load lyrics. Check your connection.</div>';
   else box.innerHTML = '';
@@ -756,6 +820,179 @@ function toggleStation(st) {
   const nl = $('#nowLike'); if (nl && current()?.id === st.id) nl.classList.toggle('on', isFavStation(st.id));
 }
 
+/* ---------- recently played ---------- */
+const slimTrack = (t) => ({ id: t.id, kind: t.kind, title: t.title, artist: t.artist, art: t.art, src: t.src, duration: t.duration, preview: t.preview,
+  appleId: t.appleId, fullDuration: t.fullDuration, live: t.live, date: t.date, country: t.country, codec: t.codec, bitrate: t.bitrate, tags: t.tags, language: t.language,
+  description: t.kind === 'episode' ? (t.description || '').slice(0, 1500) : undefined, lrc: t.lrc });
+function addToHistory(t) {
+  if (!t || t.kind === 'file') return;   // your own files live in My Library already
+  state.history = [slimTrack(t), ...state.history.filter((x) => x.id !== t.id)].slice(0, 40);
+  save('history', state.history);
+}
+
+/* ---------- Daily Mix: new every day, built from what you like and play ---------- */
+const todayKey = () => new Date().toISOString().slice(0, 10);
+function seededShuffle(arr, seedStr) {
+  let h = 2166136261; for (const ch of seedStr) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; };
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function mixSeeds() {
+  const score = new Map();
+  state.liked.forEach((t) => t.kind === 'song' && score.set(t.artist, (score.get(t.artist) || 0) + 3));
+  state.history.forEach((t, i) => t.kind === 'song' && t.artist && !/demo/i.test(t.artist) && score.set(t.artist, (score.get(t.artist) || 0) + Math.max(0.3, 1 - i / 40)));
+  return [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([a]) => a);
+}
+async function dailyMix() {
+  const seeds = mixSeeds();
+  const cached = load('dailyMix', null);
+  if (cached && cached.date === todayKey() && cached.seeds === seeds.join('|') && cached.tracks?.length) return cached;
+  const terms = seeds.length ? seeds : ['top hits', HOME_GENRES[new Date().getDate() % 4].term, 'nasheed'];
+  const runs = await Promise.allSettled(terms.map((t) => searchSongs(t, 15)));
+  const seen = new Set(); const pool = [];
+  runs.forEach((r) => r.status === 'fulfilled' && r.value.forEach((t) => { if (!seen.has(t.id)) { seen.add(t.id); pool.push(t); } }));
+  if (!pool.length) throw new Error('offline');
+  const tracks = seededShuffle(pool, todayKey()).slice(0, 30);
+  const mix = { date: todayKey(), seeds: seeds.join('|'), based: seeds.slice(0, 3), tracks };
+  save('dailyMix', mix);
+  return mix;
+}
+
+/* ---------- bottom sheets (queue, sleep timer, playlists) ---------- */
+function openSheet(title, html, onReady) {
+  closeSheet();
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap'; wrap.id = 'sheet';
+  wrap.innerHTML = `<div class="sheet-back" data-act="sheet-close"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="sheet-grab"></div>
+      <div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn" data-act="sheet-close" aria-label="Close">${ICON.close}</button></div>
+      <div class="sheet-body">${html}</div></div>`;
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('open'));
+  if (onReady) onReady(wrap);
+  wrap.querySelector('.sheet [data-act="sheet-close"]').focus({ preventScroll: true });
+}
+function closeSheet() {
+  const w = $('#sheet');
+  if (!w) return;
+  w.classList.remove('open');
+  w.id = '';
+  setTimeout(() => w.remove(), 250);
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sheet')) closeSheet(); });
+
+/* play queue */
+function showQueue() {
+  const q = state.queue, cur = state.index;
+  if (!q.length) { toast('Nothing is playing yet'); return; }
+  lists.queue = q;
+  const row = (t, i) => `<div class="item q-item ${i === cur ? 'playing' : ''}">
+    <button class="item" style="min-height:0;padding:0;flex:1;min-width:0;width:auto" data-act="q-jump" data-i="${i}">${t.kind === 'radio' ? stationLogo(t) : img(t.art)}
+      <span class="item-text"><span class="item-title" style="display:block">${esc(t.title)}</span><span class="item-sub" style="display:block">${esc(t.artist)}</span></span></button>
+    ${i > cur + 1 ? `<button class="icon-btn" data-act="q-up" data-i="${i}" aria-label="Move up">${ICON.up}</button>` : ''}
+    ${i !== cur ? `<button class="icon-btn" data-act="q-remove" data-i="${i}" aria-label="Remove from queue">${ICON.close}</button>` : ''}</div>`;
+  const upcoming = q.map((t, i) => [t, i]).filter(([, i]) => i > cur);
+  const before = q.map((t, i) => [t, i]).filter(([, i]) => i < cur);
+  openSheet('Play queue', `
+    <div class="eyebrow" style="margin-top:4px">Now playing</div>${row(q[cur], cur)}
+    <div class="sec-head"><div class="eyebrow">Coming up · ${upcoming.length}</div>${upcoming.length ? '<button class="more" data-act="q-clear">Clear</button>' : ''}</div>
+    ${upcoming.length ? upcoming.map(([t, i]) => row(t, i)).join('') : '<div class="empty">Nothing else queued. Add songs with “Add to queue” in a song’s menu.</div>'}
+    ${before.length ? `<div class="eyebrow">Played</div>${before.map(([t, i]) => row(t, i)).join('')}` : ''}`);
+}
+function queueNext(t) {
+  if (!t) return;
+  if (!state.queue.length) { setQueue([t], 0); return; }
+  state.queue.splice(state.index + 1, 0, { ...t });
+  toast('Plays next');
+}
+
+/* sleep timer */
+let sleepTick = null, sleepBaseVol = null;
+function setSleep(mode, minutes) {
+  clearSleep(true);
+  if (mode === 'off') { toast('Sleep timer off'); updateSleepUI(); return; }
+  state.sleep = mode === 'track' ? { mode: 'track' } : { mode: 'min', end: Date.now() + minutes * 60000 };
+  sleepTick = setInterval(sleepCheck, 1000);
+  toast(mode === 'track' ? 'Stops at the end of this ' + (current()?.kind === 'episode' ? 'episode' : 'track') : `Stops in ${minutes} minutes`);
+  updateSleepUI();
+}
+function sleepCheck() {
+  if (!state.sleep || state.sleep.mode !== 'min') { updateSleepUI(); return; }
+  const left = (state.sleep.end - Date.now()) / 1000;
+  if (left <= 12 && left > 0) {            // gentle fade-out over the last seconds
+    if (sleepBaseVol == null) sleepBaseVol = audio.volume;
+    audio.volume = Math.max(0, sleepBaseVol * (left / 12));
+    if (AM.music) AM.music.volume = audio.volume;
+  }
+  if (left <= 0) { P.pause(); clearSleep(); toast('Sleep timer: playback stopped'); }
+  updateSleepUI();
+}
+function clearSleep(silent) {
+  clearInterval(sleepTick); sleepTick = null;
+  if (sleepBaseVol != null) { audio.volume = sleepBaseVol; if (AM.music) AM.music.volume = sleepBaseVol; sleepBaseVol = null; }
+  state.sleep = null;
+  if (!silent) updateSleepUI();
+}
+function sleepLabel() {
+  if (!state.sleep) return 'Sleep timer';
+  if (state.sleep.mode === 'track') return 'End of ' + (current()?.kind === 'episode' ? 'episode' : 'track');
+  const s = Math.max(0, Math.round((state.sleep.end - Date.now()) / 1000));
+  return fmt(s) + ' left';
+}
+function updateSleepUI() { $$('[data-sleep-label]').forEach((el) => { el.textContent = sleepLabel(); }); $$('.tool-sleep').forEach((b) => b.classList.toggle('on', !!state.sleep)); }
+function showSleep() {
+  const live = !!current()?.live;
+  const opt = (label, mode, m) => `<button class="sheet-opt" data-act="sleep-set" data-mode="${mode}" data-m="${m || 0}">${label}</button>`;
+  openSheet('Sleep timer', `<p class="empty" style="padding-top:0">${state.sleep ? 'On · <span data-sleep-label>' + esc(sleepLabel()) + '</span>' : 'Playback fades out and stops when the time is up.'}</p>
+    <div class="sheet-opts">${opt('15 minutes', 'min', 15)}${opt('30 minutes', 'min', 30)}${opt('45 minutes', 'min', 45)}${opt('1 hour', 'min', 60)}${opt('2 hours', 'min', 120)}
+    ${live ? '' : opt('End of ' + (current()?.kind === 'episode' ? 'episode' : 'track'), 'track')}${state.sleep ? opt('Turn off', 'off') : ''}</div>`);
+}
+
+/* playlists */
+const savePlaylists = () => save('playlists', state.playlists);
+function newPlaylist(name, first) {
+  const pl = { id: 'pl-' + Date.now().toString(36), name: (name || 'My playlist').trim().slice(0, 60), tracks: first ? [slimTrack(first)] : [], created: Date.now() };
+  state.playlists.unshift(pl); savePlaylists();
+  return pl;
+}
+function addToPlaylist(plId, t) {
+  const pl = state.playlists.find((p) => p.id === plId);
+  if (!pl || !t) return;
+  if (pl.tracks.some((x) => x.id === t.id)) { toast('Already in ' + pl.name); return; }
+  pl.tracks.push(slimTrack(t)); savePlaylists();
+  toast('Added to ' + pl.name);
+}
+function showAddToPlaylist(t) {
+  if (!t) return;
+  if (t.kind === 'file') { toast('Your own files can’t go in playlists yet; they’re in My Library'); return; }
+  state.pendingTrack = t;
+  openSheet('Add to playlist', `
+    <div class="newpl"><input id="plName" class="field" style="margin:0;font:14px Montserrat,sans-serif" placeholder="New playlist name" maxlength="60"><button class="btn btn-solid" data-act="pl-create-add">Create</button></div>
+    ${state.playlists.length ? state.playlists.map((pl) => `<button class="item" data-act="pl-add" data-id="${pl.id}">${plCover(pl, 'pl-mini')}
+      <span class="item-text"><span class="item-title" style="display:block">${esc(pl.name)}</span><span class="item-sub" style="display:block">${pl.tracks.length} items</span></span>
+      ${pl.tracks.some((x) => x.id === t.id) ? `<span class="gold">${ICON.check}</span>` : ICON.plus}</button>`).join('') : '<div class="empty">No playlists yet. Name one above.</div>'}`,
+  (w) => w.querySelector('#plName').addEventListener('keydown', (e) => { if (e.key === 'Enter') w.querySelector('[data-act="pl-create-add"]').click(); }));
+}
+function plCover(pl, cls = 'pl-cover') {
+  const arts = pl.tracks.map((t) => t.art).filter(Boolean).slice(0, 4);
+  if (arts.length >= 4) return `<span class="${cls} grid4">${arts.map((a) => `<img src="${esc(a)}" alt="" loading="lazy">`).join('')}</span>`;
+  if (arts.length) return `<span class="${cls}"><img src="${esc(arts[0])}" alt="" loading="lazy"></span>`;
+  return `<span class="${cls} empty-cover">${ICON.music}</span>`;
+}
+function songMenu(t) {
+  if (!t) return;
+  state.pendingTrack = t;
+  openSheet(t.title, `<div class="item" style="pointer-events:none">${t.kind === 'radio' ? stationLogo(t) : img(t.art)}<span class="item-text"><span class="item-title" style="display:block">${esc(t.title)}</span><span class="item-sub" style="display:block">${esc(t.artist)}</span></span></div>
+    <div class="sheet-opts">
+      <button class="sheet-opt" data-act="menu-next">${ICON.queue} Play next</button>
+      <button class="sheet-opt" data-act="menu-playlist">${ICON.listadd} Add to playlist</button>
+      ${t.kind === 'song' || t.kind === 'quran' ? `<button class="sheet-opt" data-act="menu-like">${ICON.heart} ${isLiked(t) ? 'Remove from' : 'Add to'} Favorites</button>` : ''}
+    </div>`);
+}
+
 /* ---------- toast ---------- */
 let toastTimer;
 function toast(msg) {
@@ -769,19 +1006,19 @@ const img = (src, cls = 'art') => src ? `<img class="${cls}" src="${esc(src)}" a
 function itemRow(t, list, i, opts = {}) {
   const playing = current()?.id === t.id;
   const sub = t.kind === 'episode' ? [t.date ? new Date(t.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(t.date).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) : '', t.duration ? Math.round(t.duration / 60) + ' min' : ''].filter(Boolean).join(' · ') : t.artist;
-  const like = t.kind === 'song' ? `<button class="icon-btn heart ${isLiked(t) ? 'on' : ''}" data-act="like" data-list="${list}" data-i="${i}" data-like-id="${esc(t.id)}" aria-label="Like ${esc(t.title)}">${ICON.heart}</button>` : '';
+  const like = (t.kind === 'song' || t.kind === 'quran') ? `<button class="icon-btn heart ${isLiked(t) ? 'on' : ''}" data-act="like" data-list="${list}" data-i="${i}" data-like-id="${esc(t.id)}" aria-label="Like ${esc(t.title)}">${ICON.heart}</button>` : '';
   return `<div class="item ${playing ? 'playing' : ''}" data-track-id="${esc(t.id)}">
     <button class="item" style="min-height:0;padding:0;flex:1;min-width:0;width:auto" data-act="play" data-list="${list}" data-i="${i}">
       ${img(t.art)}
       <span class="item-text"><span class="item-title" style="display:block">${esc(t.title)}</span><span class="item-sub" style="display:block">${esc(sub)}</span></span>
-    </button>${like}${opts.extra || ''}</div>`;
+    </button>${like}${opts.extra || ''}${opts.menu === false || t.kind === 'file' ? '' : `<button class="icon-btn more-btn" data-act="menu" data-list="${list}" data-i="${i}" aria-label="More for ${esc(t.title)}">${ICON.more}</button>`}</div>`;
 }
 function skeletonList(n) { return Array.from({ length: n }, () => '<div class="skeleton" style="height:56px;margin:6px 0"></div>').join(''); }
 function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class="btn btn-solid" style="margin-top:10px" data-act="demo">${ICON.play} Play the built-in demo</button></div>`; }
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
-const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings'];
+const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -793,6 +1030,10 @@ function readHash() {
   state.view = view || 'home';
   if (state.view === 'podcasts' && sub !== 'show') state.podShow = null;
   if (state.view === 'podcasts' && sub === 'show' && !state.podShow) { history.replaceState(null, '', '#podcasts'); }
+  if (state.view === 'islam') state.islamSub = sub || null;
+  if (state.view === 'music') { if (sub !== 'genre') state.genreOpen = null; else if (!state.genreOpen) history.replaceState(null, '', '#music'); }
+  if (state.view === 'library' && sub !== 'playlist') state.openPlaylist = null;
+  if (state.view === 'library' && sub === 'playlist' && !state.openPlaylist) { history.replaceState(null, '', '#library'); }
 }
 window.addEventListener('hashchange', () => { readHash(); render(); });
 const scrollPos = () => Math.max(main.scrollTop, window.scrollY);
@@ -801,9 +1042,10 @@ function restoreScroll(y) { if (!y) return; requestAnimationFrame(() => { main.s
 function render() {
   const v = VIEWS.includes(state.view) ? state.view : 'home';
   state.view = v;
-  $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v && !b.dataset.tab));
+  $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v && !b.dataset.tab && !b.closest('#main')));
   main.scrollTop = 0; window.scrollTo(0, 0);
-  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings })[v]();
+  document.body.dataset.page = v;
+  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam })[v]();
 }
 
 const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
@@ -835,21 +1077,27 @@ async function renderHome() {
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const inProgress = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at)[0];
   main.innerHTML = `
-    <div class="header"><div style="font-size:13px;font-weight:600;letter-spacing:4px">${greet.toUpperCase()}</div>
-      <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="music" aria-label="Search music">${ICON.search}</button>
+    <div class="header"><div><div class="greet">${greet}</div><div class="brand-sm">${APP_NAME}</div></div>
+      <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="search" aria-label="Search">${ICON.search}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>
-    <div class="hero" id="hero"><div class="hero-body"><div class="hero-label">FEATURED</div><h1 class="hero-title">${APP_NAME}</h1></div></div>
+    <div id="mixBox">${mixCard(null)}</div>
+    ${state.history.length ? `${section('Recently played', 'library')}<div class="row">${(lists.history = state.history).slice(0, 12).map((t, i) => histTile(t, i)).join('')}</div>` : ''}
     ${inProgress ? continueCard(inProgress) : ''}
     <div id="newEps"></div>
-    ${section('Islamic podcasts', 'podcasts')}
-    <div class="cats">${ISLAMIC_CATS.map(catCard).join('')}</div>
+    ${section('Islamic', 'islam')}
+    <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
+    ${section('Categories')}
+    <div class="mcats">${MUSIC_CATS.map(musicCat).join('')}</div>
     ${section('Live radio', 'radio')}
     <div class="row" id="homeRadio">${rowSkeleton(5, 132, 170)}</div>
     ${section('Made for you', 'music')}
-    <div class="cards" id="cards">${GENRES.map(() => '<div class="skeleton" style="height:176px"></div>').join('')}</div>
+    <div class="cards" id="cards">${HOME_GENRES.map(() => '<div class="skeleton" style="height:176px"></div>').join('')}</div>
+    ${section('Featured', 'music')}
+    <div class="hero" id="hero"><div class="hero-body"><div class="hero-label">FEATURED</div><h1 class="hero-title">${APP_NAME}</h1></div></div>
     ${section('Popular songs', 'music')}
     <div class="row" id="popular">${rowSkeleton()}</div>`;
   renderNewEpisodes();
+  loadMix();
 
   radioMany(RADIO_CATS[0].q).then((st) => {
     if (state.view !== 'home') return;
@@ -875,15 +1123,35 @@ async function renderHome() {
       <button class="btn" data-act="play" data-list="demo" data-i="0">Listen ${ICON.play}</button></div>`;
     $('#popular').outerHTML = errorBox('Couldn’t reach the online library. Check your internet connection.');
   }
-  await genreCards();
+  await genreCards(HOME_GENRES);
 }
+function mixCard(mix) {
+  const arts = mix ? mix.tracks.map((t) => t.art).filter(Boolean).slice(0, 4) : [];
+  return `<div class="mix">
+    <div class="mix-art">${arts.length >= 4 ? arts.map((a) => `<img src="${esc(a)}" alt="">`).join('') : `<span class="mix-ph">${ICON.sparkle}</span>`}</div>
+    <div class="mix-body"><div class="mix-label">${ICON.sparkle} Daily Mix · ${new Date().toLocaleDateString(undefined, { weekday: 'long' })}</div>
+      <div class="mix-title">Made for you</div>
+      <div class="mix-sub">${mix ? (mix.based.length ? 'With ' + esc(mix.based.join(', ')) + ' and more' : 'A fresh mix every day. Like songs to make it yours.') : 'Getting today’s mix ready…'}</div>
+      <div class="mix-btns"><button class="btn btn-gold" data-act="mix-play" ${mix ? '' : 'disabled'}>${ICON.play} Play</button>
+      <button class="btn" data-act="mix-shuffle" ${mix ? '' : 'disabled'}>${ICON.shuffle} Shuffle</button></div></div></div>`;
+}
+async function loadMix() {
+  try {
+    const mix = await dailyMix();
+    lists.mix = mix.tracks;
+    if ($('#mixBox')) $('#mixBox').innerHTML = mixCard(mix);
+  } catch { if ($('#mixBox')) $('#mixBox').innerHTML = ''; }
+}
+const histTile = (t, i) => `<button class="tile hist" data-act="play" data-list="history" data-i="${i}">
+  ${t.kind === 'radio' ? `<span class="st-art">${stationLogo(t)}<span class="live-tag">LIVE</span></span>` : img(t.art)}
+  <div class="tile-body"><div class="tile-title">${esc(t.title)}</div><div class="tile-sub">${esc(t.kind === 'episode' ? 'Podcast · ' + t.artist : t.artist)}</div></div></button>`;
 const songTile = (t, list, i) => `<button class="tile" style="background:${CARD_COLORS[i % CARD_COLORS.length]}" data-act="play" data-list="${list}" data-i="${i}">
   ${img(t.art)}<div class="tile-body"><div class="tile-title">${esc(t.title)}</div><div class="tile-sub">${esc(t.artist)}</div></div></button>`;
-async function genreCards() {
-  await Promise.all(GENRES.map(async (g) => { if (!lists['g-' + g.key]?.length) { try { lists['g-' + g.key] = await searchSongs(g.term, 25); } catch { lists['g-' + g.key] = []; } } }));
+async function genreCards(list = HOME_GENRES) {
+  await Promise.all(list.map(async (g) => { if (!lists['g-' + g.key]?.length) { try { lists['g-' + g.key] = await searchSongs(g.term, 25); } catch { lists['g-' + g.key] = []; } } }));
   const box = $('#cards');
   if (!box) return;
-  box.innerHTML = GENRES.map((g) => {
+  box.innerHTML = list.map((g) => {
     const L = lists['g-' + g.key];
     return `<button class="card" style="background:${g.color}" data-act="play" data-list="g-${g.key}" data-i="0" ${L.length ? '' : 'disabled'}>
       ${img(L[0]?.art, 'card-photo art')}
@@ -911,16 +1179,29 @@ function renderNewEpisodes() {
 
 /* ----- Music ----- */
 async function renderMusic() {
+  if (state.genreOpen) return renderGenre();
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Music</h1>
       <button class="round" data-act="add-files" aria-label="Add music files from this device">${ICON.plus}</button></div>
-    <label class="search">${ICON.search}<input id="libSearch" type="search" placeholder="Search songs or artists" value="${esc(state.libQuery)}" aria-label="Search songs"></label>
+    <label class="search">${ICON.search}<input id="libSearch" type="search" placeholder="Songs, artists or Quran recitations" value="${esc(state.libQuery)}" aria-label="Search songs and recitations"></label>
     <div id="results"></div>
-    ${section('Browse genres')}
-    <div class="genres">${GENRES.map((g) => `<button class="genre" style="background:${g.color}" data-act="genre" data-key="${g.key}"><span>${esc(g.label.toUpperCase())}</span>${img(lists['g-' + g.key]?.[0]?.art)}</button>`).join('')}</div>
+    ${section('Categories')}
+    <div class="mcats">${MUSIC_CATS.map(musicCat).join('')}</div>
+    <div id="mixBox" style="margin-top:20px">${mixCard(null)}</div>
+    ${state.playlists.length ? `${section('My playlists', 'library')}<div class="row">${state.playlists.slice(0, 10).map((pl) => plTile(pl)).join('')}</div>` : ''}
+    ${section('Discover')}
+    <div class="genres">${GENRES.filter((g) => !g.hidden).map((g) => `<button class="genre" style="background:${g.color}" data-act="genre-open" data-key="${g.key}"><span>${esc(g.label.toUpperCase())}</span>${img(lists['g-' + g.key]?.[0]?.art)}</button>`).join('')}</div>
     ${section('Popular songs')}
     <div class="row" id="popular">${rowSkeleton()}</div>
     ${state.liked.length ? `${section('Liked songs', 'favorites')}<div class="list">${(lists.liked = state.liked).slice(0, 5).map((t, i) => itemRow(t, 'liked', i)).join('')}</div>` : ''}`;
+  loadMix();
+  // fill the Discover tiles' pictures as their songs arrive
+  GENRES.filter((g) => !g.hidden).forEach(async (g) => {
+    try { await genreSongs(g); } catch { return; }
+    const tile = $(`.genre[data-key="${g.key}"]`);
+    const a = lists['g-' + g.key]?.[0]?.art;
+    if (tile && a && !tile.querySelector('img')) tile.querySelector('.ph')?.replaceWith(Object.assign(document.createElement('img'), { className: 'art', src: a, alt: '' }));
+  });
   const run = debounce(async (q) => {
     state.libQuery = q;
     const box = $('#results');
@@ -940,6 +1221,23 @@ async function renderMusic() {
     const popular = lists.popular?.length ? lists.popular : (lists.popular = await searchSongs('top hits', 20));
     if ($('#popular') && state.view === 'music') $('#popular').innerHTML = popular.map((t, i) => songTile(t, 'popular', i)).join('');
   } catch { if ($('#popular')) $('#popular').outerHTML = errorBox('Couldn’t reach the online library.'); }
+}
+
+function renderGenre() {
+  const g = GENRES.find((x) => x.key === state.genreOpen);
+  if (!g) { state.genreOpen = null; return renderMusic(); }
+  const cat = MUSIC_CATS.find((c) => c.key === g.key);
+  main.innerHTML = `
+    <div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><div style="font-size:11px;font-weight:600;letter-spacing:4px">MUSIC</div><span style="width:44px"></span></div>
+    <div class="show-head">${cat ? `<img src="${cat.img}" alt="">` : `<span class="pl-big" style="background:${g.color}">${ICON.music}</span>`}<div style="min-width:0"><div class="show-title">${esc(g.label)}</div>
+      <div class="item-sub" style="margin-top:6px">${esc(cat ? cat.sub : 'Songs to discover')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-gold" data-act="play" data-list="g-${g.key}" data-i="0">${ICON.play} Play</button>
+      <button class="btn" data-act="genre-shuffle">${ICON.shuffle} Shuffle</button></div></div></div>
+    <div id="gList" style="margin-top:12px">${skeletonList(8)}</div>`;
+  genreSongs(g).then((L) => {
+    if (!$('#gList')) return;
+    $('#gList').innerHTML = L.length ? `<div class="list">${L.map((t, i) => itemRow(t, 'g-' + g.key, i)).join('')}</div>` : '<div class="empty">Nothing found.</div>';
+  }).catch(() => { if ($('#gList')) $('#gList').innerHTML = errorBox('Needs an internet connection.'); });
 }
 
 /* ----- Podcasts ----- */
@@ -1098,8 +1396,272 @@ function renderFavorites() {
   }
 }
 
+/* ----- one playlist ----- */
+function renderPlaylist() {
+  const pl = state.playlists.find((p) => p.id === state.openPlaylist);
+  if (!pl) { state.openPlaylist = null; return renderLibrary(); }
+  lists.pl = pl.tracks;
+  main.innerHTML = `
+    <div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><div style="font-size:11px;font-weight:600;letter-spacing:4px">PLAYLIST</div>
+      <button class="round" data-act="pl-delete" aria-label="Delete playlist">${ICON.trash}</button></div>
+    <div class="show-head">${plCover(pl, 'pl-big')}<div style="min-width:0"><div class="show-title">${esc(pl.name)}</div>
+      <div class="item-sub" style="margin-top:6px">${pl.tracks.length} items</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-gold" data-act="pl-play" ${pl.tracks.length ? '' : 'disabled'}>${ICON.play} Play</button>
+      <button class="btn" data-act="pl-shuffle" ${pl.tracks.length ? '' : 'disabled'}>${ICON.shuffle} Shuffle</button>
+      <button class="btn" data-act="pl-rename">${ICON.edit} Rename</button></div></div></div>
+    <div class="list" style="margin-top:16px">${pl.tracks.length ? pl.tracks.map((t, i) => (t.kind === 'radio' ? stationRow(t, 'pl', i) : itemRow(t, 'pl', i, { menu: false })).replace(/<\/div>$/, `<button class="icon-btn" data-act="pl-remove" data-i="${i}" aria-label="Remove from playlist">${ICON.close}</button></div>`)).join('')
+      : '<div class="empty">Empty for now. Tap ⋯ next to a song, episode or station and choose “Add to playlist”.</div>'}</div>`;
+}
+
+/* ---------- Islamic section: Quran by surah & reciter, adhkar, Friday ---------- */
+const FEATURED_RECITERS = /alafas|abdulbasit|husar|minshaw|meaqli|sudaes|shuraim|ghamd|ajmy|yasser al-dosari|shatri|qatami|abbad|idrees|rifai|ayyub|jibreel|albanna/i;
+const pad3 = (n) => String(n).padStart(3, '0');
+async function quranReciters() {
+  const c = load('reciters', null);
+  if (c && Date.now() - c.at < 7 * 864e5) return c.list;
+  const d = await getJSON('https://mp3quran.net/api/v3/reciters?language=eng');
+  const list = (d.reciters || []).map((r) => {
+    // prefer the complete Hafs 'an 'Asim murattal recording
+    const ms = (r.moshaf || []).filter((m) => m.surah_total >= 114);
+    const m = ms.find((x) => /hafs/i.test(x.name) && /murattal/i.test(x.name)) || ms.find((x) => /hafs/i.test(x.name)) || ms[0] || (r.moshaf || [])[0];
+    return m ? { id: r.id, name: r.name.replace(/\s+/g, ' ').trim(), server: m.server, style: m.name, surahs: String(m.surah_list || '').split(',').map(Number).filter(Boolean) } : null;
+  }).filter(Boolean).sort((a, b) => (FEATURED_RECITERS.test(b.name) - FEATURED_RECITERS.test(a.name)) || a.name.localeCompare(b.name));
+  save('reciters', { at: Date.now(), list });
+  return list;
+}
+async function surahList() {
+  const c = load('surahs', null);
+  if (c && c.length === 114) return c;
+  const d = await getJSON('https://api.alquran.cloud/v1/surah');
+  const list = d.data.map((s) => ({ n: s.number, en: s.englishName, meaning: s.englishNameTranslation, ar: s.name, ayahs: s.numberOfAyahs, type: s.revelationType }));
+  save('surahs', list);
+  return list;
+}
+const surahTrack = (s, rec) => ({
+  id: `quran-${rec.id}-${s.n}`, kind: 'quran', title: `${s.n}. ${s.en}`, artist: rec.name, art: 'assets/music-quran.jpg',
+  src: rec.server + pad3(s.n) + '.mp3', surah: s.n, arName: s.ar, ayahs: s.ayahs, revelation: s.type, meaning: s.meaning, preview: false,
+});
+async function surahText(n) {
+  const key = 'qtext:' + n;
+  if (cache.has(key)) return cache.get(key);
+  const d = await getJSON(`https://api.alquran.cloud/v1/surah/${n}/editions/quran-uthmani,en.sahih`);
+  const ar = d.data[0].ayahs, en = d.data[1].ayahs;
+  const out = ar.map((a, i) => ({ k: a.numberInSurah, ar: a.text, en: en[i]?.text || '' }));
+  cache.set(key, out);
+  return out;
+}
+
+// Well-known adhkar from Hisn al-Muslim (Fortress of the Muslim). Quranic ones load their exact text from the Quran service.
+const ADHKAR = [
+  { q: '2:255', n: 1, t: 'Ayat al-Kursi', when: 'both', src: 'Al-Baqarah 2:255 · An-Nasa’i' },
+  { q: '112', n: 3, t: 'Surah Al-Ikhlas', when: 'both', src: 'Abu Dawud, At-Tirmidhi' },
+  { q: '113', n: 3, t: 'Surah Al-Falaq', when: 'both', src: 'Abu Dawud, At-Tirmidhi' },
+  { q: '114', n: 3, t: 'Surah An-Nas', when: 'both', src: 'Abu Dawud, At-Tirmidhi' },
+  { when: 'morning', n: 1, src: 'Muslim',
+    ar: 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَٰذَا الْيَوْمِ وَخَيْرَ مَا بَعْدَهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَٰذَا الْيَوْمِ وَشَرِّ مَا بَعْدَهُ، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ',
+    en: 'We have entered the morning and all sovereignty belongs to Allah. Praise is for Allah. None has the right to be worshipped but Allah alone, without partner. His is the dominion and His is the praise, and He is over all things capable. My Lord, I ask You for the good of this day and the good after it, and I seek refuge in You from the evil of this day and the evil after it. My Lord, I seek refuge in You from laziness and the misery of old age. My Lord, I seek refuge in You from punishment in the Fire and punishment in the grave.' },
+  { when: 'evening', n: 1, src: 'Muslim',
+    ar: 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَٰذِهِ اللَّيْلَةِ وَخَيْرَ مَا بَعْدَهَا، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَٰذِهِ اللَّيْلَةِ وَشَرِّ مَا بَعْدَهَا، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ',
+    en: 'We have entered the evening and all sovereignty belongs to Allah. Praise is for Allah. None has the right to be worshipped but Allah alone, without partner. His is the dominion and His is the praise, and He is over all things capable. My Lord, I ask You for the good of this night and the good after it, and I seek refuge in You from the evil of this night and the evil after it. My Lord, I seek refuge in You from laziness and the misery of old age. My Lord, I seek refuge in You from punishment in the Fire and punishment in the grave.' },
+  { when: 'morning', n: 1, src: 'At-Tirmidhi',
+    ar: 'اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ',
+    en: 'O Allah, by You we enter the morning and by You we enter the evening, by You we live and by You we die, and to You is the resurrection.' },
+  { when: 'evening', n: 1, src: 'At-Tirmidhi',
+    ar: 'اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ',
+    en: 'O Allah, by You we enter the evening and by You we enter the morning, by You we live and by You we die, and to You is the final return.' },
+  { when: 'both', n: 1, src: 'Al-Bukhari · Sayyid al-Istighfar',
+    ar: 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَىٰ عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ',
+    en: 'O Allah, You are my Lord; none has the right to be worshipped but You. You created me and I am Your servant, and I keep Your covenant and promise as best I can. I seek refuge in You from the evil I have done. I acknowledge Your favour upon me and I acknowledge my sin, so forgive me, for none forgives sins but You.' },
+  { when: 'both', n: 3, src: 'Abu Dawud, At-Tirmidhi',
+    ar: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ، وَهُوَ السَّمِيعُ الْعَلِيمُ',
+    en: 'In the name of Allah, with whose name nothing on earth or in heaven can cause harm, and He is the All-Hearing, the All-Knowing.' },
+  { when: 'both', n: 3, src: 'Abu Dawud, At-Tirmidhi',
+    ar: 'رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا',
+    en: 'I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad ﷺ as my Prophet.' },
+  { when: 'both', n: 7, src: 'Abu Dawud',
+    ar: 'حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ، عَلَيْهِ تَوَكَّلْتُ، وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ',
+    en: 'Allah is sufficient for me. None has the right to be worshipped but Him. In Him I place my trust, and He is the Lord of the Mighty Throne.' },
+  { when: 'both', n: 1, src: 'Al-Hakim, An-Nasa’i',
+    ar: 'يَا حَيُّ يَا قَيُّومُ، بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ، وَلَا تَكِلْنِي إِلَىٰ نَفْسِي طَرْفَةَ عَيْنٍ',
+    en: 'O Ever-Living, O Sustainer, by Your mercy I seek help. Set right all my affairs and do not leave me to myself even for the blink of an eye.' },
+  { when: 'evening', n: 3, src: 'Muslim',
+    ar: 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ',
+    en: 'I seek refuge in the perfect words of Allah from the evil of what He has created.' },
+  { when: 'both', n: 100, src: 'Muslim',
+    ar: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+    en: 'Glory be to Allah and praise be to Him.' },
+];
+const SALAWAT = { ar: 'اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَعَلَىٰ آلِ مُحَمَّدٍ، كَمَا صَلَّيْتَ عَلَىٰ إِبْرَاهِيمَ وَعَلَىٰ آلِ إِبْرَاهِيمَ، إِنَّكَ حَمِيدٌ مَجِيدٌ', en: 'O Allah, send prayers upon Muhammad and the family of Muhammad, as You sent prayers upon Ibrahim and the family of Ibrahim. You are Praiseworthy, Glorious.', src: 'Al-Bukhari' };
+
+async function quranicDhikr(q) {
+  const key = 'qd:' + q;
+  if (cache.has(key)) return cache.get(key);
+  let ar, en;
+  if (q.includes(':')) {
+    const d = await getJSON(`https://api.alquran.cloud/v1/ayah/${q}/editions/quran-uthmani,en.sahih`);
+    ar = d.data[0].text; en = d.data[1].text;
+  } else {
+    const t = await surahText(+q);
+    ar = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ' + t.map((a, i) => (i === 0 ? a.ar.replace(/^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/, '') : a.ar) + ` ﴿${a.k}﴾`).join(' ');
+    en = t.map((a) => a.en).join(' ');
+  }
+  const out = { ar, en };
+  cache.set(key, out);
+  return out;
+}
+const counts = () => { const c = load('dhikrCounts', {}); return c.day === todayKey() ? c : { day: todayKey() }; };
+
+const ISLAM_TILES = [
+  { key: 'quran', label: 'Quran', sub: 'By surah and reciter', ar: 'القرآن الكريم', img: 'assets/music-quran.jpg', go: 'islam/quran' },
+  { key: 'morning', label: 'Morning adhkar', sub: 'After Fajr', ar: 'أذكار الصباح', img: 'assets/cat-dua.jpg', go: 'islam/morning' },
+  { key: 'evening', label: 'Evening adhkar', sub: 'After Asr', ar: 'أذكار المساء', img: 'assets/cat-prophets.jpg', go: 'islam/evening' },
+  { key: 'lectures', label: 'Islamic lectures', sub: 'Talks and series', ar: 'محاضرات', img: 'assets/cat-reminders.jpg', pod: 'lectures' },
+  { key: 'prophets', label: 'Stories of the Prophets', sub: 'Seerah and history', ar: 'قصص الأنبياء', img: 'assets/cat-prophets.jpg', pod: 'prophets' },
+  { key: 'dua', label: 'Daily duas', sub: 'Dua and dhikr audio', ar: 'أدعية', img: 'assets/cat-dua.jpg', pod: 'dua' },
+  { key: 'friday', label: 'Friday reminders', sub: 'Al-Kahf, salawat, khutbah', ar: 'الجمعة', img: 'assets/cat-quran.jpg', go: 'islam/friday' },
+  { key: 'ramadan', label: 'Ramadan collection', sub: 'Series and reminders', ar: 'رمضان', img: 'assets/cat-reminders.jpg', pod: 'ramadan' },
+];
+function islamTile(t) {
+  return `<button class="itile" ${t.go ? `data-act="goto" data-view="${t.go}"` : `data-act="pod-sub" data-key="${t.pod}"`}>
+    <img src="${t.img}" alt="" loading="lazy"><span class="itile-text"><span class="itile-ar" lang="ar" dir="rtl">${t.ar}</span>
+    <span class="itile-title">${esc(t.label)}</span><span class="itile-sub">${esc(t.sub)}</span></span></button>`;
+}
+function renderIslam() {
+  const sub = state.islamSub;
+  if (sub === 'quran') return renderQuran();
+  if (sub === 'morning' || sub === 'evening') return renderAdhkar(sub);
+  if (sub === 'friday') return renderFriday();
+  const isFri = new Date().getDay() === 5;
+  const hr = new Date().getHours();
+  const suggest = hr >= 4 && hr < 12 ? ISLAM_TILES[1] : hr >= 15 && hr < 22 ? ISLAM_TILES[2] : null;
+  main.innerHTML = `
+    <div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><h1 class="h-wide" style="flex:1">Islamic</h1></div>
+    <div class="islam-hero"><div class="islam-hero-ar" lang="ar" dir="rtl">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div><div class="islam-hero-sub">Quran, adhkar, lectures and reminders</div></div>
+    ${isFri ? `<button class="fri-banner" data-act="goto" data-view="islam/friday"><b>Jumu’ah Mubarak</b><span>Read Surah Al-Kahf and send salawat today</span>${ICON.chev}</button>` : ''}
+    ${suggest ? `<button class="fri-banner soft" data-act="goto" data-view="${suggest.go}"><b>${esc(suggest.label)}</b><span>A good time for them now</span>${ICON.chev}</button>` : ''}
+    <div class="itiles">${ISLAM_TILES.map(islamTile).join('')}</div>`;
+}
+async function renderQuran() {
+  main.innerHTML = `
+    <div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><h1 class="h-wide" style="flex:1">Quran</h1></div>
+    <label class="field-label" for="reciter" style="margin-top:16px">Reciter</label>
+    <select id="reciter" class="select" aria-label="Choose a reciter"><option>Loading reciters…</option></select>
+    <div class="chips" id="recChips"></div>
+    <label class="search">${ICON.search}<input id="surahSearch" type="search" placeholder="Search surah by name or number" aria-label="Search surahs"></label>
+    <div id="surahs">${skeletonList(10)}</div>`;
+  let recs, surahs;
+  try { [recs, surahs] = await Promise.all([quranReciters(), surahList()]); }
+  catch { if ($('#surahs')) $('#surahs').innerHTML = errorBox('The Quran needs an internet connection the first time.'); return; }
+  if (!$('#surahs')) return;
+  let rec = recs.find((r) => r.id === load('reciter', null)) || recs.find((r) => /alafas/i.test(r.name)) || recs[0];
+  const sel = $('#reciter');
+  sel.innerHTML = recs.map((r) => `<option value="${r.id}" ${r.id === rec.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  const chips = () => { $('#recChips').innerHTML = recs.filter((r) => FEATURED_RECITERS.test(r.name)).slice(0, 12).map((r) => `<button class="chip ${r.id === rec.id ? 'active' : ''}" data-rec="${r.id}">${esc(r.name)}</button>`).join(''); };
+  const draw = () => {
+    const q = ($('#surahSearch').value || '').trim().toLowerCase();
+    const have = new Set(rec.surahs);
+    const list = surahs.filter((s) => (!have.size || have.has(s.n)) && (!q || String(s.n) === q || s.en.toLowerCase().includes(q) || s.meaning.toLowerCase().includes(q) || s.ar.includes(q)));
+    lists.surahs = list.map((s) => surahTrack(s, rec));
+    $('#surahs').innerHTML = `<h2 class="eyebrow">${esc(rec.name)} · ${list.length} surahs</h2><div class="list">${list.map((s, i) => `<div class="item surah ${current()?.id === lists.surahs[i].id ? 'playing' : ''}" data-track-id="${esc(lists.surahs[i].id)}">
+      <button class="item" style="min-height:0;padding:0;flex:1;min-width:0;width:auto" data-act="play" data-list="surahs" data-i="${i}">
+        <span class="snum">${s.n}</span><span class="item-text"><span class="item-title" style="display:block">${esc(s.en)}</span><span class="item-sub" style="display:block">${esc(s.meaning)} · ${s.ayahs} verses · ${s.type}</span></span>
+        <span class="sar" lang="ar" dir="rtl">${esc(s.ar)}</span></button>
+      <button class="icon-btn more-btn" data-act="menu" data-list="surahs" data-i="${i}" aria-label="More for ${esc(s.en)}">${ICON.more}</button></div>`).join('')}</div>`;
+  };
+  const pick = (id) => { rec = recs.find((r) => r.id === +id) || rec; save('reciter', rec.id); sel.value = rec.id; chips(); draw(); };
+  chips(); draw();
+  sel.addEventListener('change', () => pick(sel.value));
+  $('#recChips').addEventListener('click', (e) => { const b = e.target.closest('[data-rec]'); if (b) pick(b.dataset.rec); });
+  $('#surahSearch').addEventListener('input', debounce(draw, 150));
+}
+async function renderAdhkar(when) {
+  const c = counts();
+  const items = ADHKAR.filter((a) => a.when === 'both' || a.when === when);
+  main.innerHTML = `
+    <div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><h1 class="h-wide" style="flex:1">${when === 'morning' ? 'Morning' : 'Evening'} adhkar</h1></div>
+    <div class="islam-hero small"><div class="islam-hero-ar" lang="ar" dir="rtl">${when === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'}</div>
+      <div class="islam-hero-sub">${when === 'morning' ? 'Said after Fajr until sunrise' : 'Said after Asr until Maghrib'} · tap a card to count</div></div>
+    <div class="dhikr-list">${items.map((a, i) => {
+      const id = when + '-' + i, done = c[id] || 0;
+      return `<button class="dhikr ${done >= a.n ? 'done' : ''}" data-act="dhikr" data-id="${id}" data-n="${a.n}" ${a.q ? `data-q="${a.q}"` : ''}>
+        ${a.t ? `<span class="dhikr-t">${esc(a.t)}</span>` : ''}
+        <span class="dhikr-ar" lang="ar" dir="rtl">${a.ar ? esc(a.ar) : '…'}</span>
+        <span class="dhikr-en">${a.en ? esc(a.en) : ''}</span>
+        <span class="dhikr-foot"><span class="dhikr-src">${esc(a.src)}</span><span class="dhikr-count"><b>${Math.min(done, a.n)}</b> / ${a.n}</span></span></button>`;
+    }).join('')}</div>
+    <button class="btn" style="margin-top:14px" data-act="dhikr-reset" data-when="${when}">Reset counts</button>
+    <button class="btn btn-solid" style="margin:14px 0 0 8px" data-act="pod-sub" data-key="dua">${ICON.play} Listen to dua & dhikr</button>
+    <p class="empty">Text from Hisn al-Muslim (Fortress of the Muslim). Quranic passages load from the Quran text service.</p>`;
+  for (const el of $$('[data-q]')) {
+    quranicDhikr(el.dataset.q).then((d) => {
+      el.querySelector('.dhikr-ar').textContent = d.ar;
+      el.querySelector('.dhikr-en').textContent = d.en.length > 420 ? d.en.slice(0, 400).replace(/\s\S*$/, '') + '…' : d.en;
+    }).catch(() => { el.querySelector('.dhikr-ar').textContent = 'Needs an internet connection to load.'; });
+  }
+}
+async function renderFriday() {
+  const c = counts();
+  let recs = null, surahs = null;
+  main.innerHTML = `
+    <div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><h1 class="h-wide" style="flex:1">Friday</h1></div>
+    <div class="islam-hero small"><div class="islam-hero-ar" lang="ar" dir="rtl">جُمُعَة مُبَارَكَة</div><div class="islam-hero-sub">Sunnahs of Jumu’ah</div></div>
+    <button class="fri-banner" id="kahfBtn" data-act="kahf"><b>Listen to Surah Al-Kahf</b><span>Surah 18 · 110 verses</span>${ICON.play}</button>
+    <button class="dhikr ${(c.salawat || 0) >= 100 ? 'done' : ''}" data-act="dhikr" data-id="salawat" data-n="100">
+      <span class="dhikr-t">Salawat on the Prophet ﷺ</span><span class="dhikr-ar" lang="ar" dir="rtl">${esc(SALAWAT.ar)}</span>
+      <span class="dhikr-en">${esc(SALAWAT.en)}</span><span class="dhikr-foot"><span class="dhikr-src">${SALAWAT.src}</span><span class="dhikr-count"><b>${Math.min(c.salawat || 0, 100)}</b> / 100</span></span></button>
+    <div class="panel" style="margin-top:12px"><div class="eyebrow" style="margin-top:0">Friday reminders</div>
+      <ul class="fri-list"><li>Take a bath (ghusl), wear clean clothes and perfume, and go early to Jumu’ah.</li>
+      <li>Read or listen to Surah Al-Kahf.</li><li>Send many salawat on the Prophet ﷺ.</li>
+      <li>Make plenty of dua, especially in the last hour before Maghrib.</li></ul></div>
+    ${section('Khutbah & Friday talks')}<div id="khutbah">${skeletonList(4)}</div>`;
+  const kc = POD_CATS.find((x) => x.key === 'khutbah');
+  searchPodcastsMany(kc.terms, kc.keep).then((shows) => {
+    if (!$('#khutbah')) return;
+    lists.shows = shows;
+    $('#khutbah').innerHTML = shows.length ? `<div class="list">${shows.slice(0, 15).map((s, i) => showRow(s, 'shows', i)).join('')}</div>` : '<div class="empty">No khutbah podcasts found.</div>';
+  }).catch(() => { if ($('#khutbah')) $('#khutbah').innerHTML = errorBox('Needs an internet connection.'); });
+}
+async function playKahf() {
+  try {
+    const [recs, surahs] = await Promise.all([quranReciters(), surahList()]);
+    const rec = recs.find((r) => r.id === load('reciter', null)) || recs.find((r) => /alafas/i.test(r.name)) || recs[0];
+    setQueue([surahTrack(surahs[17], rec)], 0);
+    go('now');
+  } catch { toast('Needs an internet connection'); }
+}
+
+/* ----- Search everything ----- */
+function renderSearch() {
+  main.innerHTML = `
+    <div class="header"><h1 class="h-wide">Search</h1></div>
+    <label class="search">${ICON.search}<input id="allSearch" type="search" placeholder="Songs, recitations, podcasts, stations" value="${esc(state.searchQuery)}" aria-label="Search everything" autofocus></label>
+    <div class="chips">${['Quran recitation', 'Nasheed', 'Mufti Menk', 'Amharic', 'Seerah', 'Sheger FM'].map((x) => `<button class="chip" data-act="search-try">${x}</button>`).join('')}</div>
+    <div id="allResults"></div>`;
+  const run = debounce(async (q) => {
+    state.searchQuery = q;
+    const box = $('#allResults');
+    if (!box) return;
+    if (!q.trim()) { box.innerHTML = '<div class="empty">Search across songs, Quran recitations, podcasts and live radio at once.</div>'; return; }
+    box.innerHTML = `<div class="eyebrow">Searching…</div>${skeletonList(5)}`;
+    const [songs, pods, radio] = await Promise.allSettled([searchSongs(q, 12), searchPodcasts(q, 10), radioMany([{ name: q }])]);
+    if (state.searchQuery !== q || !$('#allResults')) return;
+    const S = songs.value || [], Pd = pods.value || [], Rd = (radio.value || []).slice(0, 8);
+    lists.sSongs = S; lists.shows = Pd; lists.sRadio = Rd;
+    box.innerHTML = (S.length ? `${section('Songs & recitations')}<div class="list">${S.map((t, i) => itemRow(t, 'sSongs', i)).join('')}</div>` : '')
+      + (Pd.length ? `${section('Podcasts')}<div class="list">${Pd.map((x, i) => showRow(x, 'shows', i)).join('')}</div>` : '')
+      + (Rd.length ? `${section('Live radio')}<div class="list">${Rd.map((x, i) => stationRow(x, 'sRadio', i)).join('')}</div>` : '')
+      || (songs.status === 'rejected' && pods.status === 'rejected' ? errorBox('Search needs an internet connection.') : '<div class="empty">Nothing found. Try another spelling.</div>');
+  }, 350);
+  const input = $('#allSearch');
+  input.addEventListener('input', (e) => run(e.target.value));
+  run(state.searchQuery);
+  setTimeout(() => input.focus(), 50);
+}
+
 /* ----- My Library ----- */
+const plTile = (pl) => `<button class="tile pl-tile" data-act="pl-open" data-id="${pl.id}">${plCover(pl)}<div class="tile-body"><div class="tile-title">${esc(pl.name)}</div><div class="tile-sub">${pl.tracks.length} items</div></div></button>`;
 function renderLibrary() {
+  if (state.openPlaylist) return renderPlaylist();
   const prog = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at);
   lists.progress = prog.map(([, p]) => p.track);
   const dls = [...state.downloads.values()].sort((a, b) => (b.added || 0) - (a.added || 0));
@@ -1109,6 +1671,9 @@ function renderLibrary() {
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">My library</h1>
       <button class="round" data-act="add-files" aria-label="Add music files from this device">${ICON.plus}</button></div>
+    <div class="sec-head"><h2 class="eyebrow">My playlists</h2><button class="more" data-act="pl-new">${ICON.plus} New playlist</button></div>
+    ${state.playlists.length ? `<div class="row">${state.playlists.map(plTile).join('')}</div>` : '<div class="empty">Make collections of songs, recitations, episodes and stations. Tap ⋯ next to anything, or “Add to playlist” in the player.</div>'}
+    ${state.history.length ? `${section('Recently played')}<div class="list">${(lists.history = state.history).slice(0, 8).map((t, i) => t.kind === 'radio' ? stationRow(t, 'history', i) : itemRow(t, 'history', i)).join('')}</div>` : ''}
     ${prog.length ? `${section('Continue listening')}<div class="list">${prog.slice(0, 10).map(([id, p], i) => itemRow({ ...p.track, title: p.track.title }, 'progress', i, { extra: `<span class="left">${fmt(p.d - p.t)} left</span>` })).join('')}</div>` : ''}
     ${section(`Downloaded episodes${dls.length ? ' · ' + mb(total) : ''}`)}
     ${dls.length ? `<div class="list">${lists.downloads.map((t, i) => itemRow(t, 'downloads', i, { extra: `<button class="icon-btn" data-act="dl-remove" data-id="${esc(t.id)}" aria-label="Delete download">${ICON.trash}</button>` })).join('')}</div>`
@@ -1130,18 +1695,21 @@ function renderNow() {
   }
   const playing = !P.paused();
   const ep = t.kind === 'episode', live = !!t.live;
-  const likeBtn = t.kind === 'song' ? `<button class="like ${isLiked(t) ? 'on' : ''}" id="nowLike" data-act="like-current" aria-label="Like">${ICON.heart}</button>`
+  const likeBtn = (t.kind === 'song' || t.kind === 'quran') ? `<button class="like ${isLiked(t) ? 'on' : ''}" id="nowLike" data-act="like-current" aria-label="Favorite">${ICON.heart}</button>`
     : live ? `<button class="like ${isFavStation(t.id) ? 'on' : ''}" id="nowLike" data-act="fav-current" aria-label="Save station">${ICON.heart}</button>`
     : ep ? dlButton(t.id, 'queueNow', 0) : '';
   lists.queueNow = [t];
+  const upNext = state.queue[state.index + 1];
   main.innerHTML = `
     <div class="now">
-      <div class="now-photo">${t.art ? `<img src="${esc(t.art)}" alt="" onerror="this.remove()">` : ''}
-        <div class="now-top"><button class="round" data-act="back" aria-label="Go back">${ICON.down}</button>
-          <div class="label">${live ? '● LIVE RADIO' : ep ? 'PODCAST' : 'NOW PLAYING'}</div><span style="width:44px"></span></div></div>
+      <div class="now-bg" ${t.art ? `style="background-image:url('${esc(t.art)}')"` : ''}></div>
+      <div class="now-top"><button class="round" data-act="back" aria-label="Go back">${ICON.down}</button>
+        <div class="label">${live ? '● LIVE RADIO' : ep ? 'PODCAST' : t.kind === 'quran' ? 'QURAN' : 'NOW PLAYING'}</div>
+        <button class="round" data-act="queue" aria-label="Play queue">${ICON.queue}</button></div>
+      <div class="cover-wrap"><div class="cover ${playing ? '' : 'paused'}" id="nowCover">${t.art ? `<img src="${esc(t.art)}" alt="" onerror="this.remove()">` : ''}${live ? '<span class="live-tag">LIVE</span>' : ''}</div></div>
       <div class="now-body">
         <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
-          <div style="min-width:0"><h1 class="now-title ${ep ? 'ep' : ''}">${esc(t.title)}</h1><div class="now-artist">${esc(t.artist)}</div></div>
+          <div style="min-width:0">${t.kind === 'quran' ? `<div class="now-ar" lang="ar" dir="rtl">${esc(t.arName)}</div>` : ''}<h1 class="now-title ${ep ? 'ep' : ''}">${esc(t.title)}</h1><div class="now-artist">${esc(t.artist)}</div></div>
           ${likeBtn}
         </div>
         ${live ? '<div class="live-bar"><span class="live-dot"></span> Live · streaming now</div>' : `<input type="range" class="now-seek" id="nowSeek" min="0" max="1000" value="0" aria-label="Seek">
@@ -1155,9 +1723,14 @@ function renderNow() {
           ${ep ? `<button class="icon-btn" data-act="skip" data-s="30" aria-label="Forward 30 seconds">${ICON.fwd30}</button>`
             : `<button class="icon-btn toggle ${state.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Repeat: ${state.repeat}" style="position:relative" ${live ? 'disabled' : ''}>${ICON.repeat}${state.repeat === 'one' ? '<span style="position:absolute;font-size:9px;font-weight:800;bottom:6px;right:8px">1</span>' : ''}</button>`}
         </div>
-        ${ep ? `<div style="display:flex;justify-content:center;margin-top:6px"><button class="chip" data-act="speed" aria-label="Playback speed">Speed ${state.speed}×</button></div>` : ''}
+        <div class="tools">
+          <button class="tool tool-sleep ${state.sleep ? 'on' : ''}" data-act="sleep">${ICON.moon}<span data-sleep-label>${esc(sleepLabel())}</span></button>
+          <button class="tool" data-act="menu-playlist-current">${ICON.listadd}<span>Add to playlist</span></button>
+          ${ep ? `<button class="tool" data-act="speed" aria-label="Playback speed"><b>${state.speed}×</b><span>Speed</span></button>` : `<button class="tool" data-act="queue">${ICON.queue}<span>Queue</span></button>`}
+        </div>
+        ${upNext ? `<button class="upnext" data-act="queue"><span class="eyebrow" style="margin:0">Up next</span><span class="item-title">${esc(upNext.title)}</span><span class="item-sub">${esc(upNext.artist)}</span></button>` : ''}
         <section class="lyrics" aria-label="${ep ? 'Episode notes' : live ? 'Station' : 'Lyrics'}">
-          <div class="lyrics-head"><h2>${ep ? 'NOTES' : live ? 'STATION' : 'LYRICS'}</h2><span id="lyricsNote"></span></div>
+          <div class="lyrics-head"><h2>${ep ? 'NOTES' : live ? 'STATION' : t.kind === 'quran' ? 'SURAH TEXT' : 'LYRICS'}</h2><span id="lyricsNote"></span></div>
           <div class="lyrics-lines" id="lyricsLines"></div>
         </section>
       </div>
@@ -1225,7 +1798,7 @@ document.addEventListener('click', (e) => {
     case 'next': next(); break;
     case 'shuffle': state.shuffle = !state.shuffle; save('shuffle', state.shuffle); el.classList.toggle('on', state.shuffle); el.setAttribute('aria-pressed', state.shuffle); toast(state.shuffle ? 'Shuffle on' : 'Shuffle off'); break;
     case 'repeat': state.repeat = { off: 'all', all: 'one', one: 'off' }[state.repeat]; save('repeat', state.repeat); renderNow(); toast('Repeat: ' + state.repeat); break;
-    case 'back': history.length > 1 ? history.back() : go('home'); break;
+    case 'back': if (history.length > 1) history.back(); else go(state.openPlaylist ? 'library' : state.islamSub ? 'islam' : 'home'); break;
     case 'goto': go(el.dataset.view); break;
     case 'demo': setQueue([DEMO], 0); break;
     case 'add-files': $('#fileInput').click(); break;
@@ -1272,6 +1845,80 @@ document.addEventListener('click', (e) => {
     case 'fav-tab': state.favTab = el.dataset.tab; renderFavorites(); break;
     case 'check-new': toast('Checking for new episodes…'); checkNewEpisodes().then(() => { if (state.view === 'favorites') renderFavorites(); toast('Up to date'); }); break;
     case 'skip': skip(+el.dataset.s); break;
+    case 'sheet-close': closeSheet(); break;
+    case 'queue': showQueue(); break;
+    case 'q-jump': closeSheet(); playIndex(i); break;
+    case 'q-remove': {
+      state.queue.splice(i, 1); if (i < state.index) state.index--;
+      showQueue(); break;
+    }
+    case 'q-up': { const q = state.queue; [q[i - 1], q[i]] = [q[i], q[i - 1]]; showQueue(); break; }
+    case 'q-clear': state.queue = state.queue.slice(0, state.index + 1); showQueue(); if (state.view === 'now') renderNow(); break;
+    case 'sleep': showSleep(); break;
+    case 'sleep-set': setSleep(el.dataset.mode, +el.dataset.m); closeSheet(); break;
+    case 'menu': if (list && list[i]) songMenu(list[i]); break;
+    case 'menu-next': queueNext(state.pendingTrack); closeSheet(); if (state.view === 'now') renderNow(); break;
+    case 'menu-playlist': showAddToPlaylist(state.pendingTrack); break;
+    case 'menu-playlist-current': showAddToPlaylist(current()); break;
+    case 'menu-like': toggleLike(state.pendingTrack); closeSheet(); break;
+    case 'pl-add': addToPlaylist(el.dataset.id, state.pendingTrack); closeSheet(); break;
+    case 'pl-create-add': {
+      const name = $('#plName')?.value.trim();
+      if (!name) { toast('Give the playlist a name'); $('#plName')?.focus(); break; }
+      newPlaylist(name, state.pendingTrack); toast('Created ' + name); closeSheet(); break;
+    }
+    case 'pl-new': {
+      openSheet('New playlist', `<div class="newpl"><input id="plName" class="field" style="margin:0;font:14px Montserrat,sans-serif" placeholder="Playlist name" maxlength="60"><button class="btn btn-solid" data-act="pl-create">Create</button></div>`,
+        (w) => { const inp = w.querySelector('#plName'); setTimeout(() => inp.focus(), 100); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') w.querySelector('[data-act="pl-create"]').click(); }); });
+      break;
+    }
+    case 'pl-create': {
+      const name = $('#plName')?.value.trim();
+      if (!name) { toast('Give the playlist a name'); break; }
+      const pl = newPlaylist(name); closeSheet(); state.openPlaylist = pl.id; location.hash = 'library/playlist'; break;
+    }
+    case 'pl-open': state.openPlaylist = el.dataset.id; if (location.hash === '#library/playlist') renderLibrary(); else location.hash = 'library/playlist'; break;
+    case 'pl-play': case 'pl-shuffle': {
+      const pl = state.playlists.find((x) => x.id === state.openPlaylist); if (!pl || !pl.tracks.length) break;
+      const tracks = act === 'pl-shuffle' ? seededShuffle(pl.tracks, String(Date.now())) : pl.tracks;
+      setQueue(tracks, 0); break;
+    }
+    case 'pl-remove': {
+      const pl = state.playlists.find((x) => x.id === state.openPlaylist); if (!pl) break;
+      pl.tracks.splice(i, 1); savePlaylists(); renderPlaylist(); break;
+    }
+    case 'pl-rename': {
+      const pl = state.playlists.find((x) => x.id === state.openPlaylist); if (!pl) break;
+      openSheet('Rename playlist', `<div class="newpl"><input id="plName" class="field" style="margin:0;font:14px Montserrat,sans-serif" value="${esc(pl.name)}" maxlength="60"><button class="btn btn-solid" data-act="pl-rename-save">Save</button></div>`);
+      break;
+    }
+    case 'pl-rename-save': {
+      const pl = state.playlists.find((x) => x.id === state.openPlaylist); const name = $('#plName')?.value.trim();
+      if (pl && name) { pl.name = name.slice(0, 60); savePlaylists(); closeSheet(); renderPlaylist(); }
+      break;
+    }
+    case 'pl-delete': {
+      if (!confirmInline(el, 'Tap again to delete this playlist')) break;
+      state.playlists = state.playlists.filter((x) => x.id !== state.openPlaylist); savePlaylists();
+      toast('Playlist deleted'); history.back(); break;
+    }
+    case 'genre-open': state.genreOpen = el.dataset.key; if (state.view === 'music' && location.hash === '#music/genre') renderGenre(); else location.hash = 'music/genre'; break;
+    case 'genre-shuffle': { const L = lists['g-' + state.genreOpen]; if (L?.length) setQueue(seededShuffle(L, String(Date.now())), 0); break; }
+    case 'kahf': playKahf(); break;
+    case 'dhikr': {
+      const c = counts(); const id = el.dataset.id, n = +el.dataset.n;
+      c[id] = (c[id] || 0) + 1; save('dhikrCounts', c);
+      const v = Math.min(c[id], n);
+      el.querySelector('.dhikr-count b').textContent = v;
+      el.classList.remove('tap'); void el.offsetWidth; el.classList.add('tap');
+      if (c[id] === n) { el.classList.add('done'); if (navigator.vibrate) navigator.vibrate(40); }
+      break;
+    }
+    case 'dhikr-reset': {
+      const c = counts(); Object.keys(c).forEach((k) => { if (k.startsWith(el.dataset.when + '-')) delete c[k]; }); save('dhikrCounts', c); renderAdhkar(el.dataset.when); break;
+    }
+    case 'mix-play': case 'mix-shuffle': if (lists.mix?.length) { setQueue(act === 'mix-shuffle' ? seededShuffle(lists.mix, String(Date.now())) : lists.mix, 0); } break;
+    case 'search-try': { const inp = $('#allSearch'); if (inp) { inp.value = el.textContent; inp.dispatchEvent(new Event('input')); } break; }
     case 'speed': {
       const steps = [1, 1.25, 1.5, 1.75, 2, 0.75];
       state.speed = steps[(steps.indexOf(state.speed) + 1) % steps.length]; save('speed', state.speed);

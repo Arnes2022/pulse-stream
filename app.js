@@ -226,7 +226,7 @@ async function searchSongs(term, limit = 25) {
 async function searchPodcasts(term, limit = 15) {
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, media: 'podcast', entity: 'podcast', limit })}`;
   const d = await getJSON(url);
-  return (d.results || []).map((r) => ({ id: r.collectionId, title: r.collectionName || '', author: r.artistName || '', art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName, genres: r.genres || [r.primaryGenreName || ''], episodes: r.trackCount || 0, feedUrl: r.feedUrl || '' }));
+  return (d.results || []).map((r) => ({ id: r.collectionId, title: r.collectionName || '', author: r.artistName || '', art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName, genres: r.genres || [r.primaryGenreName || ''], episodes: r.trackCount || 0, feedUrl: r.feedUrl || guessFeed(r) }));
 }
 // Runs several searches together, merges them, drops duplicates and keeps only matching shows.
 async function searchPodcastsMany(terms, keep) {
@@ -263,6 +263,13 @@ async function appleEpisodes(show, fresh) {
   })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
 /* ---------- RSS feeds ---------- */
+// Apple lists many Muslim Central shows without episodes or a feed link; their own feeds follow a pattern.
+const slugify = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function guessFeed(r) {
+  if (/muslim ?central/i.test(r.artistName || '')) return `https://rss.muslimcentral.com/${slugify(r.collectionName)}.rss`;
+  if (/quran ?central/i.test(r.artistName || '')) return `https://rss.qurancentral.com/${slugify(r.collectionName)}.rss`;
+  return '';
+}
 const hashId = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 const xtag = (el, name) => el.getElementsByTagName(name)[0] || null;
 const xtext = (el, name) => (xtag(el, name)?.textContent || '').trim();
@@ -271,17 +278,29 @@ function parseDuration(v) {
   if (/^\d+$/.test(v)) return +v;
   return v.split(':').reduce((acc, x) => acc * 60 + (parseFloat(x) || 0), 0);
 }
-async function fetchFeed(url, fresh = false) {
-  const key = 'feed:' + url;
-  if (!fresh && cache.has(key)) return cache.get(key);
+// Many podcast servers (Muslim Central among them) don't let web apps read their feeds.
+// Then the app asks its own small helper at feeds.dailynoor.org to fetch the feed.
+const FEED_HELPER = 'https://feeds.dailynoor.org/?url=';
+async function getText(url, ms = 20000) {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 15000);
-  let text;
+  const timer = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, { signal: ctl.signal, referrerPolicy: 'no-referrer' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    text = await r.text();
+    return await r.text();
   } finally { clearTimeout(timer); }
+}
+const helperHosts = new Set(load('helperHosts', []));   // servers known to need the helper
+async function fetchFeed(url, fresh = false) {
+  const key = 'feed:' + url;
+  if (!fresh && cache.has(key)) return cache.get(key);
+  const host = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
+  let text;
+  if (!helperHosts.has(host)) { try { text = await getText(url, 12000); } catch { /* blocked: use the helper */ } }
+  if (text == null) {
+    text = await getText(FEED_HELPER + encodeURIComponent(url));
+    if (host && !helperHosts.has(host)) { helperHosts.add(host); save('helperHosts', [...helperHosts].slice(-200)); }
+  }
   const xml = new DOMParser().parseFromString(text, 'text/xml');
   const ch = xtag(xml, 'channel');
   if (!ch || xtag(xml, 'parsererror')) throw new Error('not a podcast feed');

@@ -51,6 +51,9 @@ const ICON = {
   up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+  speaker: '<svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><circle cx="12" cy="14" r="3.5"/><circle cx="12" cy="7" r="1" class="dot"/></svg>',
+  lines: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
+  share2: '<svg viewBox="0 0 24 24"><path d="M12 14V3M8 7l4-4 4 4M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H17"/></svg>',
   expand: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
   plusc: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
   checkc: '<svg viewBox="0 0 24 24" class="fill"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#121315" stroke-width="2.4"/></svg>',
@@ -1747,16 +1750,16 @@ function renderNow() {
         <button class="np-icon toggle ${state.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Repeat: ${state.repeat}" style="position:relative" ${live ? 'disabled' : ''}>${ICON.repeat}${state.repeat === 'one' ? '<span class="rep1">1</span>' : ''}${state.repeat !== 'off' ? '<i class="np-dot"></i>' : ''}</button>
       </div>
       <div class="np-bottom">
-        <span class="np-source">${ICON.music}<span>${esc(source)}</span>${state.sleep ? ` · <span class="gold" data-sleep-label>${esc(sleepLabel())}</span>` : ''}</span>
+        <span class="np-source">${ICON.speaker}<span>${esc(source)}</span>${state.sleep ? ` · <span class="gold" data-sleep-label>${esc(sleepLabel())}</span>` : ''}</span>
         <span style="display:flex;gap:4px">
           ${ep ? `<button class="np-icon np-speed" data-act="speed" aria-label="Playback speed">${state.speed}×</button>` : ''}
-          <button class="np-icon" data-act="share" aria-label="Share">${ICON.share}</button>
-          <button class="np-icon" data-act="queue" aria-label="Play queue">${ICON.queue}</button></span>
+          <button class="np-icon" data-act="share" aria-label="Share">${ICON.share2}</button>
+          <button class="np-icon" data-act="queue" aria-label="Play queue">${ICON.lines}</button></span>
       </div>
       <section class="np-lyrics" id="npLyrics" aria-label="${ep ? 'Episode notes' : live ? 'Station' : 'Lyrics'}">
         <div class="np-lyrics-head"><h2>${ep ? 'About this episode' : live ? 'Station' : t.kind === 'quran' ? 'Surah text' : 'Lyrics'}</h2>
           <span id="lyricsNote"></span>
-          <span style="display:flex;gap:4px"><button class="np-icon sm" data-act="share" aria-label="Share">${ICON.share}</button>
+          <span style="display:flex;gap:8px"><button class="np-icon sm" data-act="share" aria-label="Share lyrics">${ICON.share2}</button>
           <button class="np-icon sm" data-act="lyrics-full" aria-label="Full screen">${ICON.expand}</button></span></div>
         <div class="lyrics-lines" id="lyricsLines"></div>
       </section>
@@ -1770,7 +1773,7 @@ function renderNow() {
 const tintCache = new Map();
 function tintFromCover(t) {
   const np = $('#np');
-  const apply = (rgb) => { if (np && rgb) { np.style.setProperty('--tint', `rgb(${rgb.join(',')})`); np.style.setProperty('--tint-deep', `rgb(${rgb.map((v) => Math.round(v * 0.45)).join(',')})`); } };
+  const apply = (rgb) => { if (np && rgb) { np.style.setProperty('--tint', `rgb(${rgb.join(',')})`); np.style.setProperty('--tint-deep', `rgb(${rgb.map((v) => Math.round(v * 0.45)).join(',')})`); np.style.setProperty('--tint-card', `rgb(${rgb.map((v) => Math.round(Math.min(255, v * 1.25 + 18))).join(',')})`); } };
   if (!t.art) { apply([14, 90, 69]); return; }
   if (tintCache.has(t.art)) { apply(tintCache.get(t.art)); return; }
   apply([14, 90, 69]);

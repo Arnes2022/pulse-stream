@@ -84,7 +84,8 @@ const ISLAMIC_CATS = [
     keep: (s) => /prophet|seerah|sirah|anbiya|history|stories|story|قصص|سيرة/i.test(s.title) && (ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' '))) },
   { key: 'dua', label: 'Dua & Dhikr', ar: 'الدعاء والذكر', desc: 'Supplications and remembrance of Allah.', img: 'assets/cat-dua.jpg',
     terms: ['dua', 'duas', 'dhikr', 'adhkar', 'azkar', 'islamic supplication', 'remembrance of allah', 'morning adhkar', 'أذكار', 'دعاء', 'ذكر'],
-    keep: (s) => /dua|du'a|dhikr|zikr|adhkar|azkar|supplication|remembrance|أذكار|دعاء|ذكر/i.test(s.title + ' ' + s.author) },
+    keep: (s) => /\bdua|du'a|dhikr|zikr|adhkar|azkar|supplication|remembrance|أذكار|دعاء|ذكر/i.test(s.title + ' ' + s.author)
+      && (/islam|religion|spiritual/i.test(s.genres.join(' ')) || /islam|muslim|allah|quran|sunnah|salawat|dhikr|adhkar|azkar|أذكار|دعاء/i.test(s.title + ' ' + s.author)) },
 ];
 const POD_CATS = [
   { label: 'Islamic', islamic: true, terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
@@ -123,7 +124,7 @@ const state = {
   view: 'home', libQuery: '', podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
   radioCat: 0, radioQuery: '', favTab: 'songs',
   follows: load('follows', []), latest: load('latest', {}), stations: load('stations', []),
-  downloads: new Map(), downloading: new Map(), speed: load('speed', 1),
+  downloads: new Map(), downloading: new Map(), dlBlocked: new Set(), speed: load('speed', 1),
   queue: [], index: -1, shuffle: load('shuffle', false), repeat: load('repeat', 'off'),
   liked: load('liked', []), progress: load('progress', {}), files: [],
   lyrics: { status: 'none', lines: [], plain: '', trackId: null }, lyricIdx: -1,
@@ -675,7 +676,8 @@ async function downloadEpisode(t, listName, i) {
     state.downloads.set(t.id, { track, size: blob.size, url: URL.createObjectURL(blob), added: Date.now() });
     toast('Downloaded · plays without internet');
   } catch {
-    toast('This show’s server doesn’t allow saving episodes in a web app. You can still stream it.');
+    state.dlBlocked.add(t.id);
+    toast('This show doesn’t allow saving inside the app. Tap the arrow again to save the file to your phone instead.');
   } finally {
     state.downloading.delete(t.id); refreshDownloadButtons(t.id);
   }
@@ -690,6 +692,8 @@ const mb = (n) => (n / 1048576).toFixed(n > 104857600 ? 0 : 1) + ' MB';
 function dlButton(id, list, i) {
   if (state.downloads.has(id)) return `<button class="icon-btn dl done" data-act="dl-remove" data-id="${esc(id)}" data-dl-id="${esc(id)}" data-list="${list}" data-i="${i}" aria-label="Downloaded. Tap to remove">${ICON.check}</button>`;
   if (state.downloading.has(id)) return `<span class="icon-btn dl busy" data-dl-id="${esc(id)}" data-list="${list}" data-i="${i}" role="status"><span class="pct">${state.downloading.get(id)}%</span></span>`;
+  const t = (lists[list] || [])[i];
+  if (state.dlBlocked.has(id) && t) return `<a class="icon-btn dl ext" href="${esc(t.src)}" target="_blank" rel="noopener noreferrer" download data-dl-id="${esc(id)}" data-list="${list}" data-i="${i}" aria-label="Save the episode file to your phone">${ICON.download}</a>`;
   return `<button class="icon-btn dl" data-act="dl" data-dl-id="${esc(id)}" data-list="${list}" data-i="${i}" aria-label="Download episode">${ICON.download}</button>`;
 }
 

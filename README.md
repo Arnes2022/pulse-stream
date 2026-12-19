@@ -27,7 +27,7 @@ The menu has **Home, Music, Podcasts, Live Radio, Favorites and My Library**. On
   - **Ethiopian & Amharic**, **International**, and **Business & Education** podcasts.
   - **Search and discover** any podcast, or add one with its **RSS link** (the RSS button at the top of Podcasts).
   - Each show has an episode list with its own **episode search**, **Play latest**, and a **Follow** button.
-  - **Download** episodes (arrow next to each episode) to listen without internet. Some shows' servers don't allow downloads from a web app; those still stream.
+  - **Download** episodes (arrow next to each episode) to listen without internet. Many podcast hosts (Anchor/Spotify, Buzzsprout, Muslim Central) don't allow web apps to save their files. For those, the arrow turns orange: tap it again to save the file to your phone with the browser, then add it in My Library with +. Those shows always stream normally.
   - **Continue listening:** episodes pick up where you stopped.
   - The player has 15-second back, 30-second forward and playback speed controls for episodes.
 - **New episode updates:** the app checks the shows you follow when it opens, every 30 minutes while open, and when you come back to it. New episodes get a badge on the Podcasts tab and show up on Home and in Favorites. A web app can only check while it's open; it can't send phone notifications when it's closed.

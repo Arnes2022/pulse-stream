@@ -28,6 +28,9 @@ const ICON = {
   next: '<svg viewBox="0 0 24 24" class="fill"><path d="M4.5 4.6v14.8a.8.8 0 0 0 1.2.7l10.8-7.4a.8.8 0 0 0 0-1.4L5.7 3.9a.8.8 0 0 0-1.2.7z"/><rect x="17.4" y="4" width="2.6" height="16" rx="1.1"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
   heartFill: '<svg viewBox="0 0 24 24" class="hf"><path fill="currentColor" d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
   info: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 11v5M12 8h.01"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
   transcript: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h3M8 12h2M13 9h3M13 12h3"/></svg>',
@@ -195,6 +198,7 @@ const state = {
   liked: load('liked', []), progress: load('progress', {}), files: [],
   lyrics: { status: 'none', lines: [], plain: '', trackId: null }, lyricIdx: -1,
   offsets: load('offsets', {}), played: load('played', {}),
+  artist: null, artistTab: 'music', artistAlbum: null, artistsFollowed: load('artists', []), plays: load('plays', {}), artistPlays: load('artistPlays', {}),
 };
 const lists = {};      // named track lists for click-to-play
 const cache = new Map();
@@ -938,6 +942,11 @@ const slimTrack = (t) => ({ id: t.id, kind: t.kind, title: t.title, artist: t.ar
   description: t.kind === 'episode' ? (t.description || '').slice(0, 1500) : undefined, lrc: t.lrc, show: t.show, transcript: t.transcript, link: t.link });
 function addToHistory(t) {
   if (!t || t.kind === 'file') return;   // your own files live in My Library already
+  if (t.kind === 'song') {
+    state.plays[t.id] = (state.plays[t.id] || 0) + 1;
+    const a = artistKey(t.artist); state.artistPlays[a] = (state.artistPlays[a] || 0) + 1;
+    save('plays', state.plays); save('artistPlays', state.artistPlays);
+  }
   state.history = [slimTrack(t), ...state.history.filter((x) => x.id !== t.id)].slice(0, 40);
   save('history', state.history);
 }
@@ -1154,6 +1163,7 @@ function songMenu(t) {
     <div class="sheet-opts">
       <button class="sheet-opt" data-act="menu-next">${ICON.queue} Play next</button>
       <button class="sheet-opt" data-act="menu-playlist">${ICON.listadd} Add to playlist</button>
+      ${t.kind === 'song' ? `<button class="sheet-opt" data-act="artist-open" data-name="${esc(mainArtist(t.artist))}">${ICON.user} Go to artist</button>` : ''}
       ${canLike(t) ? `<button class="sheet-opt ${isLiked(t) ? 'on' : ''}" data-act="menu-like">${isLiked(t) ? ICON.heartFill : ICON.heart} ${isLiked(t) ? 'Remove from Liked Songs' : 'Like · add to Liked Songs'}</button>` : ''}
     </div>`);
 }
@@ -1184,7 +1194,7 @@ function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
-const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam'];
+const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -1199,6 +1209,7 @@ function readHash() {
   if (state.view === 'islam') state.islamSub = sub || null;
   if (state.view === 'music') { if (sub !== 'genre') state.genreOpen = null; else if (!state.genreOpen) history.replaceState(null, '', '#music'); }
   if (state.view === 'library' && sub !== 'playlist') state.openPlaylist = null;
+  if (state.view === 'artist' && !state.artist) { const n = decodeURIComponent(sub || ''); if (n) state.artist = { name: n }; else history.replaceState(null, '', '#home'); }
   if (state.view === 'library' && sub === 'playlist' && !state.openPlaylist) { history.replaceState(null, '', '#library'); }
 }
 window.addEventListener('hashchange', () => { readHash(); render(); });
@@ -1212,7 +1223,7 @@ function render() {
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
   document.body.classList.remove('lyrics-open');
-  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam })[v]();
+  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist })[v]();
 }
 
 const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
@@ -1860,11 +1871,11 @@ function renderSearch() {
     if (!box) return;
     if (!q.trim()) { box.innerHTML = '<div class="empty">Search across songs, Quran recitations, podcasts and live radio at once.</div>'; return; }
     box.innerHTML = `<div class="eyebrow">Searching…</div>${skeletonList(5)}`;
-    const [songs, pods, radio] = await Promise.allSettled([searchSongs(q, 12), searchPodcasts(q, 10), radioMany([{ name: q }])]);
+    const [songs, pods, radio, artists] = await Promise.allSettled([searchSongs(q, 12), searchPodcasts(q, 10), radioMany([{ name: q }]), deezer(`/search/artist?q=${encodeURIComponent(q)}&limit=8`)]);
     if (state.searchQuery !== q || !$('#allResults')) return;
-    const S = songs.value || [], Pd = pods.value || [], Rd = (radio.value || []).slice(0, 8);
+    const S = songs.value || [], Pd = pods.value || [], Rd = (radio.value || []).slice(0, 8), Ar = (artists.value?.data || []).filter((a) => a.nb_fan > 200);
     lists.sSongs = S; lists.shows = Pd; lists.sRadio = Rd;
-    box.innerHTML = (S.length ? `${section('Songs & recitations')}<div class="list">${S.map((t, i) => itemRow(t, 'sSongs', i)).join('')}</div>` : '')
+    box.innerHTML = (Ar.length ? `${section('Artists')}<div class="row">${Ar.map(artistBubble).join('')}</div>` : '') + (S.length ? `${section('Songs & recitations')}<div class="list">${S.map((t, i) => itemRow(t, 'sSongs', i)).join('')}</div>` : '')
       + (Pd.length ? `${section('Podcasts')}<div class="list">${Pd.map((x, i) => showRow(x, 'shows', i)).join('')}</div>` : '')
       + (Rd.length ? `${section('Live radio')}<div class="list">${Rd.map((x, i) => stationRow(x, 'sRadio', i)).join('')}</div>` : '')
       || (songs.status === 'rejected' && pods.status === 'rejected' ? errorBox('Search needs an internet connection.') : '<div class="empty">Nothing found. Try another spelling.</div>');
@@ -1892,6 +1903,7 @@ function renderLibrary() {
       <button class="liked-tile" data-act="pl-open" data-id="liked-songs">${likedCover('songs')}<span><b>Liked Songs</b><small>${likedSongs().length} song${likedSongs().length === 1 ? '' : 's'}</small></span></button>
       <button class="liked-tile" data-act="pl-open" data-id="liked-eps">${likedCover('episodes')}<span><b>Liked Episodes</b><small>${likedEpisodes().length} episode${likedEpisodes().length === 1 ? '' : 's'}</small></span></button>
     </div>
+    ${state.artistsFollowed.length ? `${section(`Artists you follow · ${state.artistsFollowed.length}`)}<div class="row">${state.artistsFollowed.map(artistBubble).join('')}</div>` : ''}
     <div class="sec-head"><h2 class="eyebrow">My playlists</h2><button class="more" data-act="pl-new">${ICON.plus} New playlist</button></div>
     ${state.playlists.length ? `<div class="row">${state.playlists.map(plTile).join('')}</div>` : '<div class="empty">Make collections of songs, recitations, episodes and stations. Tap ⋯ next to anything, or “Add to playlist” in the player.</div>'}
     ${state.history.length ? `${section('Recently played')}<div class="list">${(lists.history = state.history).slice(0, 8).map((t, i) => t.kind === 'radio' ? stationRow(t, 'history', i) : itemRow(t, 'history', i)).join('')}</div>` : ''}
@@ -1929,7 +1941,7 @@ function renderNow() {
       </div>
       <div class="np-cover ${playing ? '' : 'paused'}" id="nowCover">${t.art ? `<img src="${esc(t.art)}" alt="" onerror="this.remove()">` : `<span class="np-cover-ph">${t.kind === 'quran' ? `<span lang="ar" dir="rtl">${esc(t.arName || '')}</span>` : ICON.music}</span>`}${live ? '<span class="live-tag">LIVE</span>' : ''}</div>
       <div class="np-meta">
-        <div class="np-text">${t.kind === 'quran' ? `<div class="now-ar" lang="ar" dir="rtl">${esc(t.arName)}</div>` : ''}<h1 class="np-title">${esc(t.title)}</h1><div class="np-artist">${esc(t.artist)}</div></div>
+        <div class="np-text">${t.kind === 'quran' ? `<div class="now-ar" lang="ar" dir="rtl">${esc(t.arName)}</div>` : ''}<h1 class="np-title">${esc(t.title)}</h1>${t.kind === 'song' ? `<button class="np-artist link" data-act="artist-open" data-name="${esc(mainArtist(t.artist))}">${esc(t.artist)}</button>` : `<div class="np-artist">${esc(t.artist)}</div>`}</div>
         ${ep ? dlButton(t.id, 'queueNow', 0) : ''}
         ${likeable || live ? `<button class="np-like ${faved ? 'on' : ''}" id="nowLike" data-act="${live ? 'fav-current' : 'like-current'}" aria-label="${faved ? 'Remove from Liked' : 'Like'}">${ICON.heart}</button>` : ''}
       </div>
@@ -2013,6 +2025,7 @@ function showNowMenu() {
       ${likeable ? opt('nm-like', fav ? ICON.heartFill : ICON.heart, fav ? 'Remove from Liked Songs' : 'Like · add to Liked Songs') : ''}
       ${live ? opt('nm-fav-station', ICON.heart, fav ? 'Remove from Favorites' : 'Add to Favorites') : ''}
       ${!live ? opt('menu-playlist', ICON.listadd, 'Add to playlist') : opt('menu-playlist', ICON.listadd, 'Add station to playlist')}
+      ${t.kind === 'song' ? `<button class="sheet-opt" data-act="artist-open" data-name="${esc(mainArtist(t.artist))}">${ICON.user}<span>Go to artist</span></button>` : ''}
       ${opt('nm-queue', ICON.queue, 'Add to queue')}
       ${opt('queue', ICON.queue, 'View queue')}
       ${ep ? (state.downloads.has(t.id) ? opt('nm-dl-remove', ICON.trash, 'Remove download') : opt('nm-dl', ICON.download, 'Download episode')) : ''}
@@ -2032,6 +2045,165 @@ async function shareTrack(t) {
     if (navigator.share) await navigator.share({ title: t.title, text: `Listening to ${text} on ${APP_NAME}`, url });
     else { await navigator.clipboard.writeText(`${text} · ${url}`); toast('Copied to share'); }
   } catch { /* closed */ }
+}
+
+/* ---------- artist pages (Deezer: photo, fans, top songs, albums, similar artists) ---------- */
+// Deezer's public API doesn't allow other sites to read it directly, but it offers JSONP.
+function deezer(path) {
+  const key = 'dz:' + path;
+  if (cache.has(key)) return Promise.resolve(cache.get(key));
+  return new Promise((res, rej) => {
+    const cb = 'dz' + Math.random().toString(36).slice(2);
+    const sc = document.createElement('script');
+    const done = () => { delete window[cb]; sc.remove(); clearTimeout(timer); };
+    const timer = setTimeout(() => { done(); rej(new Error('timeout')); }, 12000);
+    window[cb] = (d) => { done(); if (d && d.error) rej(new Error(d.error.message || 'deezer')); else { cache.set(key, d); res(d); } };
+    sc.onerror = () => { done(); rej(new Error('offline')); };
+    sc.src = 'https://api.deezer.com' + path + (path.includes('?') ? '&' : '?') + 'output=jsonp&callback=' + cb;
+    document.head.appendChild(sc);
+  });
+}
+const artistKey = (n) => String(n || '').toLowerCase().trim();
+const mainArtist = (n) => String(n || '').split(/\s*(?:,|&| feat\.?| ft\.?| x | with )\s*/i)[0].trim();
+const nice = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : Number(n || 0).toLocaleString();
+const dzSong = (t, artistName) => ({ id: 'dz-' + t.id, kind: 'song', title: t.title, artist: t.artist?.name || artistName, album: t.album?.title || '',
+  art: t.album?.cover_xl || t.album?.cover_big || '', src: t.preview, duration: 30, fullDuration: t.duration || 0, preview: true, explicit: !!t.explicit_lyrics });
+const isFollowingArtist = (id) => state.artistsFollowed.some((a) => String(a.id) === String(id));
+function artistBubble(a) {
+  const pic = a.picture_xl || a.picture_big || a.picture_medium || a.pic || '';
+  return `<button class="artist-bubble" data-act="artist-open" data-id="${a.id}" data-name="${esc(a.name)}">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">` : `<span class="ph">${ICON.user}</span>`}<b>${esc(a.name)}</b><small>${a.nb_fan != null || a.fans != null ? nice(a.nb_fan ?? a.fans) + ' fans' : 'Artist'}</small></button>`;
+}
+function openArtist(name, id) {
+  state.artist = { name, id: id ? Number(id) : undefined }; state.artistTab = 'music'; state.artistAlbum = null;
+  closeSheet();
+  const h = '#artist/' + encodeURIComponent(name);
+  if (location.hash === h) render(); else location.hash = h.slice(1);
+}
+async function loadArtist(a) {
+  if (a.info) return a;
+  let info;
+  if (a.id) info = await deezer('/artist/' + a.id);
+  else {
+    const r = await deezer(`/search/artist?q=${encodeURIComponent(a.name)}&limit=5`);
+    const list = r.data || [];
+    info = list.find((x) => artistKey(x.name) === artistKey(a.name)) || list[0];
+    if (!info) throw new Error('not found');
+  }
+  a.id = info.id; a.name = info.name; a.info = info;
+  return a;
+}
+async function renderArtist() {
+  const a = state.artist;
+  if (!a) return go('home');
+  main.innerHTML = `<div class="artist-page"><div class="artist-hero skeleton"></div>${skeletonList(5)}</div>`;
+  try { await loadArtist(a); } catch {
+    main.innerHTML = `<div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button></div>${errorBox('Couldn’t find this artist. Check your connection.')}`; return;
+  }
+  if (state.artist !== a || state.view !== 'artist') return;
+  const info = a.info, followed = isFollowingArtist(a.id), mine = state.artistPlays[artistKey(a.name)] || 0;
+  const tabs = [['music', 'Music'], ['clips', 'Clips'], ['events', 'Events'], ['merch', 'Merch']];
+  main.innerHTML = `<div class="artist-page">
+    <div class="artist-hero" style="background-image:url('${esc(info.picture_xl || info.picture_big || '')}')">
+      <button class="round hero-back" data-act="back" aria-label="Back">${ICON.back}</button>
+      <h1 class="artist-name">${esc(info.name)}</h1>
+    </div>
+    <div class="artist-bar">
+      <div class="artist-stats"><b>${nice(info.nb_fan)}</b> fans on Deezer${mine ? ` · <b>${mine}</b> play${mine === 1 ? '' : 's'} by you` : ''}${info.nb_album ? ` · ${info.nb_album} releases` : ''}</div>
+      <div class="artist-actions">
+        <button class="follow-pill ${followed ? 'on' : ''}" data-act="artist-follow" aria-pressed="${followed}">${followed ? 'Following' : 'Follow'}</button>
+        <button class="np-icon" data-act="artist-menu" aria-label="More for ${esc(info.name)}">${ICON.more}</button>
+        <span style="flex:1"></span>
+        <button class="np-icon" data-act="artist-shuffle" aria-label="Shuffle ${esc(info.name)}">${ICON.shuffle}</button>
+        <button class="green-play" data-act="artist-play" aria-label="Play ${esc(info.name)}">${ICON.play}</button>
+      </div>
+    </div>
+    <div class="artist-tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${state.artistTab === k}" class="${state.artistTab === k ? 'on' : ''}" data-act="artist-tab" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div id="artistBody">${skeletonList(5)}</div></div>`;
+  renderArtistTab();
+}
+async function artistTop(a) {
+  const d = await deezer(`/artist/${a.id}/top?limit=20`);
+  return (d.data || []).filter((t) => t.preview).map((t) => dzSong(t, a.name));
+}
+async function renderArtistTab() {
+  const a = state.artist, body = $('#artistBody');
+  if (!a || !body) return;
+  const tab = state.artistTab, name = a.name, q = encodeURIComponent(name);
+  if (tab === 'music') {
+    if (state.artistAlbum) return renderArtistAlbum();
+    const [top, albums, rel] = await Promise.allSettled([artistTop(a), deezer(`/artist/${a.id}/albums?limit=40`), deezer(`/artist/${a.id}/related?limit=12`)]);
+    if (state.artist !== a || state.artistTab !== 'music' || !$('#artistBody')) return;
+    const T = top.value || [];
+    lists.artistTop = T; lists.artistAlbums = albums.value?.data || [];
+    const plays = (t) => state.plays[t.id] ? `<span class="my-plays">${state.plays[t.id]}×</span>` : '';
+    $('#artistBody').innerHTML = (T.length ? `${section('Popular')}<div class="list numbered">${T.slice(0, 10).map((t, i) => itemRow(t, 'artistTop', i, { extra: plays(t) })).join('')}</div>` : '<div class="empty">No songs found for this artist.</div>')
+      + (lists.artistAlbums.length ? `${section('Discography')}<div class="row">${lists.artistAlbums.map((al, i) => `<button class="tile" data-act="artist-album" data-i="${i}">${img(al.cover_xl || al.cover_big)}<div class="tile-body"><div class="tile-title">${esc(al.title)}</div><div class="tile-sub">${esc((al.release_date || '').slice(0, 4))} · ${esc(al.record_type || 'album')}</div></div></button>`).join('')}</div>` : '')
+      + ((rel.value?.data || []).length ? `${section('Fans also like')}<div class="row">${rel.value.data.map(artistBubble).join('')}</div>` : '');
+  } else if (tab === 'clips') {
+    body.innerHTML = skeletonList(3);
+    let vids = [];
+    try { const d = await getJSON(`https://itunes.apple.com/search?${new URLSearchParams({ term: name, media: 'musicVideo', limit: 30 })}`); vids = (d.results || []).filter((v) => v.previewUrl && artistKey(v.artistName).includes(artistKey(name).split(' ')[0])); } catch { /* offline */ }
+    if (state.artistTab !== 'clips' || !$('#artistBody')) return;
+    lists.clips = vids;
+    $('#artistBody').innerHTML = vids.length ? `<div class="clip-grid">${vids.map((v, i) => `<button class="clip" data-act="clip-play" data-i="${i}"><span class="clip-art">${img(big(v.artworkUrl100))}<i>${ICON.play}</i></span><b>${esc(v.trackName)}</b><small>Clip · ${esc((v.releaseDate || '').slice(0, 4))}</small></button>`).join('')}</div>`
+      : '<div class="empty">No video clips found for this artist.</div>';
+  } else if (tab === 'events') {
+    const sites = [['Bandsintown', `https://www.bandsintown.com/search?search_term=${q}`, 'Concert dates and tickets near you'], ['Songkick', `https://www.songkick.com/search?query=${q}&type=artists`, 'Tour dates and alerts'], ['Ticketmaster', `https://www.ticketmaster.com/search?q=${q}`, 'Buy tickets']];
+    body.innerHTML = `${section('Concerts')}<div class="list">${sites.map(([n, u, d]) => `<a class="item" href="${u}" target="_blank" rel="noopener noreferrer"><span class="cal">${ICON.calendar}</span><span class="item-text"><span class="item-title" style="display:block">See ${esc(name)} on ${n}</span><span class="item-sub" style="display:block">${d}</span></span>${ICON.chev}</a>`).join('')}</div>
+      <div class="empty">Concert dates open on these sites, which keep the official tour listings.</div>`;
+  } else if (tab === 'merch') {
+    const links = [['Official merch', `https://www.google.com/search?q=${encodeURIComponent(name + ' official merch store')}`, 'Find the artist’s official store'], ['Deezer', info_link(a), 'Artist page on Deezer'], ['Apple Music', `https://music.apple.com/us/search?term=${q}`, 'Albums and full songs']];
+    body.innerHTML = `${section('Merch & more')}<div class="list">${links.map(([n, u, d]) => `<a class="item" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><span class="cal">${n === 'Official merch' ? ICON.bag : ICON.music}</span><span class="item-text"><span class="item-title" style="display:block">${n}</span><span class="item-sub" style="display:block">${d}</span></span>${ICON.chev}</a>`).join('')}</div>`;
+  }
+}
+const info_link = (a) => a.info?.link || `https://www.deezer.com/search/${encodeURIComponent(a.name)}`;
+async function renderArtistAlbum() {
+  const al = state.artistAlbum, body = $('#artistBody');
+  body.innerHTML = skeletonList(6);
+  let tracks = [];
+  try { const d = await deezer(`/album/${al.id}/tracks?limit=100`); tracks = (d.data || []).filter((t) => t.preview).map((t) => ({ ...dzSong(t, state.artist.name), art: al.cover_xl || al.cover_big, album: al.title })); } catch { /* offline */ }
+  if (state.artistAlbum !== al || !$('#artistBody')) return;
+  lists.albumTracks = tracks;
+  $('#artistBody').innerHTML = `<div class="album-head">${img(al.cover_xl || al.cover_big, 'album-cover')}<h2 class="album-title">${esc(al.title)}</h2>
+      <div class="album-sub">${esc(state.artist.name)} · ${esc((al.release_date || '').slice(0, 4))} · ${tracks.length} songs</div>
+      <div class="album-actions"><button class="circle-btn" data-act="album-back" aria-label="Back to the artist">${ICON.back}</button>
+      <button class="pill-play" data-act="album-play" ${tracks.length ? '' : 'disabled'}>${ICON.play} Play</button><span class="circle-btn ghost"></span></div></div>
+    <div class="list numbered">${tracks.map((t, i) => itemRow(t, 'albumTracks', i)).join('') || '<div class="empty">No previews for this release.</div>'}</div>`;
+}
+function playClip(v) {
+  if (!P.paused()) P.pause();
+  openSheet(v.trackName, `<video class="clip-video" src="${esc(v.previewUrl)}" poster="${esc(big(v.artworkUrl100))}" controls autoplay playsinline></video>
+    <div class="item-sub" style="margin-top:8px">${esc(v.artistName)} · 30-second clip from Apple Music</div>`);
+}
+function followArtist() {
+  const a = state.artist; if (!a?.info) return;
+  if (isFollowingArtist(a.id)) state.artistsFollowed = state.artistsFollowed.filter((x) => String(x.id) !== String(a.id));
+  else state.artistsFollowed.unshift({ id: a.id, name: a.info.name, pic: a.info.picture_xl || a.info.picture_big, fans: a.info.nb_fan });
+  save('artists', state.artistsFollowed);
+  const on = isFollowingArtist(a.id);
+  const b = $('[data-act="artist-follow"]'); if (b) { b.classList.toggle('on', on); b.textContent = on ? 'Following' : 'Follow'; b.setAttribute('aria-pressed', on); }
+  toast(on ? `Following ${a.info.name}` : `Unfollowed ${a.info.name}`);
+}
+function artistMenu() {
+  const a = state.artist; if (!a?.info) return;
+  const on = isFollowingArtist(a.id);
+  openSheet(a.info.name, `<div class="sheet-opts">
+    <button class="sheet-opt" data-act="artist-follow">${on ? ICON.check : ICON.plus}<span>${on ? 'Unfollow' : 'Follow'}</span></button>
+    <button class="sheet-opt" data-act="artist-mix">${ICON.sparkle}<span>Artist mix · ${esc(a.info.name)} and similar artists</span></button>
+    <button class="sheet-opt" data-act="artist-following">${ICON.user}<span>Artists you follow · ${state.artistsFollowed.length}</span></button>
+    <button class="sheet-opt" data-act="artist-share">${ICON.share}<span>Share artist</span></button>
+    <a class="sheet-opt" href="${esc(info_link(a))}" target="_blank" rel="noopener noreferrer">${ICON.music}<span>Open on Deezer</span></a></div>`);
+}
+async function artistMix() {
+  const a = state.artist; if (!a?.info) return;
+  toast('Making the mix…');
+  try {
+    const rel = (await deezer(`/artist/${a.id}/related?limit=6`)).data || [];
+    const parts = await Promise.allSettled([artistTop(a), ...rel.map((r) => artistTop({ id: r.id, name: r.name }))]);
+    const all = parts.flatMap((p, i) => (p.value || []).slice(0, i ? 4 : 8));
+    if (!all.length) throw new Error('empty');
+    state.context = a.info.name + ' mix'; setQueue(seededShuffle(all, String(Date.now())), 0);
+  } catch { toast('Couldn’t make the mix. Check your connection.'); }
 }
 
 function refreshSettings() { if (state.view === 'settings') renderSettings(); }
@@ -2161,6 +2333,29 @@ document.addEventListener('click', (e) => {
     case 'sleep': showSleep(); break;
     case 'sleep-set': setSleep(el.dataset.mode, +el.dataset.m); closeSheet(); break;
     case 'menu': if (list && list[i]) songMenu(list[i]); break;
+    case 'artist-open': openArtist(el.dataset.name, el.dataset.id); break;
+    case 'artist-tab': state.artistTab = el.dataset.tab; state.artistAlbum = null; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.artistTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderArtistTab(); break;
+    case 'artist-follow': closeSheet(); followArtist(); break;
+    case 'artist-menu': artistMenu(); break;
+    case 'artist-mix': closeSheet(); artistMix(); break;
+    case 'artist-following': {
+      openSheet('Artists you follow', state.artistsFollowed.length ? `<div class="row wrap">${state.artistsFollowed.map(artistBubble).join('')}</div>` : '<div class="empty">Tap Follow on any artist page to keep them here.</div>');
+      break;
+    }
+    case 'artist-share': { closeSheet(); const a = state.artist; const url = location.origin + location.pathname + '#artist/' + encodeURIComponent(a.name);
+      if (navigator.share) navigator.share({ title: a.name, url }).catch(() => {}); else navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => {}); break; }
+    case 'artist-play': case 'artist-shuffle': {
+      const a = state.artist; if (!a?.info) break;
+      (lists.artistTop?.length ? Promise.resolve(lists.artistTop) : artistTop(a)).then((T) => {
+        if (!T.length) { toast('No songs to play'); return; }
+        state.context = a.info.name; setQueue(act === 'artist-shuffle' ? seededShuffle(T, String(Date.now())) : T, 0);
+      }, () => toast('Check your connection'));
+      break;
+    }
+    case 'artist-album': { const al = lists.artistAlbums?.[i]; if (al) { state.artistAlbum = al; renderArtistTab(); $('.artist-tabs')?.scrollIntoView({ behavior: 'smooth' }); } break; }
+    case 'album-back': state.artistAlbum = null; renderArtistTab(); break;
+    case 'album-play': if (lists.albumTracks?.length) { state.context = state.artistAlbum?.title || ''; setQueue(lists.albumTracks, 0); } break;
+    case 'clip-play': { const v = lists.clips?.[i]; if (v) playClip(v); break; }
     case 'ep-dl': { const t = state.pendingTrack; closeSheet(); if (t) { lists.pendingOne = [t]; downloadEpisode(t, 'pendingOne', 0).then(() => { if (state.view === 'now') renderNow(); else refreshDownloadButtons(t.id); }); } break; }
     case 'ep-dl-remove': { const t = state.pendingTrack; closeSheet(); if (t) removeDownload(t.id).then(() => { toast('Download removed'); render(); }); break; }
     case 'ep-info': if (state.pendingTrack) episodeInfo(state.pendingTrack); break;

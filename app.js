@@ -2071,17 +2071,30 @@ function unpackTrack(s) {
 function shareLink(t, at = 0) {
   return 'https://pulse.dailynoor.org/#play/' + packTrack(t) + (at > 10 ? '/' + Math.floor(at) : '');
 }
+async function shortLink(t, at) {
+  const p = packTrack(t);
+  const long = 'https://pulse.dailynoor.org/#play/' + p + (at > 10 ? '/' + Math.floor(at) : '');
+  try {
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch(API + '/s', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p, at: at > 10 ? Math.floor(at) : 0, title: t.title, artist: t.artist, art: t.art && /^https:/.test(t.art) ? t.art : '', kind: t.kind }) });
+    clearTimeout(timer);
+    const d = await r.json();
+    return d.url || long;
+  } catch { return long; }
+}
 async function shareTrack(t, { copyOnly = false } = {}) {
   if (!t) return;
   if (t.kind === 'file') { toast('Music files from your phone can’t be shared'); return; }
   const at = current()?.id === t.id && t.kind === 'episode' ? P.time() : 0;
-  const url = shareLink(t, at);
-  const what = t.kind === 'episode' ? 'episode' : t.kind === 'radio' ? 'station' : t.kind === 'quran' ? 'recitation' : 'song';
-  const text = `Listen to this ${what}: ${t.title} · ${t.artist}${at > 10 ? ` (from ${fmt(at)})` : ''}`;
+  const url = await shortLink(t, at);
+  const by = t.artist ? (t.kind === 'episode' ? ` from ${t.artist}` : ` by ${t.artist}`) : '';
+  const msg = `🎧 ${t.title}${by}${at > 10 ? ` (from ${fmt(at)})` : ''}\n${url}`;
   if (!copyOnly) postActivity('share', t);
   try {
-    if (!copyOnly && navigator.share) await navigator.share({ title: t.title, text, url });
-    else { await navigator.clipboard.writeText(copyOnly ? url : `${text}\n${url}`); toast(at > 10 ? `Link copied · starts at ${fmt(at)}` : 'Link copied'); }
+    // The link goes inside the text too: some apps keep only the text of a share.
+    if (!copyOnly && navigator.share) await navigator.share({ title: t.title, text: msg });
+    else { await navigator.clipboard.writeText(copyOnly ? url : msg); toast(at > 10 ? `Link copied · starts at ${fmt(at)}` : 'Link copied'); }
   } catch { /* closed */ }
 }
 function renderShared() {

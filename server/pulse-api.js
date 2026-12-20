@@ -18,6 +18,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, type TEXT, data TEXT, created INTEGER)`,
   `CREATE INDEX IF NOT EXISTS activity_user ON activity (user_id, created)`,
   `CREATE TABLE IF NOT EXISTS fails (key TEXT, at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS shorts (id TEXT PRIMARY KEY, hash TEXT UNIQUE, data TEXT, created INTEGER, hits INTEGER DEFAULT 0)`,
 ];
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -96,9 +97,40 @@ function slimItem(t) {
   return out.id ? out : null;
 }
 
+// ---- short share links: ps.dailynoor.org/<id> → a preview card, then the song or episode in Pulse Stream ----
+const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const shortId = () => [...crypto.getRandomValues(new Uint8Array(7))].map((b) => B62[b % 62]).join('');
+const htmlEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function openShort(db, id) {
+  const row = id && /^[0-9A-Za-z]{5,12}$/.test(id) ? await db.prepare('SELECT data FROM shorts WHERE id = ?').bind(id).first() : null;
+  if (!row) return Response.redirect('https://pulse.dailynoor.org/', 302);
+  db.prepare('UPDATE shorts SET hits = hits + 1 WHERE id = ?').bind(id).run();
+  const d = JSON.parse(row.data);
+  const target = `https://pulse.dailynoor.org/#play/${d.p}${d.at ? '/' + d.at : ''}`;
+  const desc = `${d.artist ? d.artist + ' · ' : ''}${{ episode: 'Podcast episode', radio: 'Live radio', quran: 'Quran recitation' }[d.kind] || 'Song'} · Listen on Pulse Stream`;
+  const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${htmlEsc(d.title)} · Pulse Stream</title>
+<meta property="og:type" content="music.song"><meta property="og:site_name" content="Pulse Stream">
+<meta property="og:title" content="${htmlEsc(d.title)}"><meta property="og:description" content="${htmlEsc(desc)}">
+${d.art ? `<meta property="og:image" content="${htmlEsc(d.art)}"><meta name="twitter:card" content="summary_large_image">` : ''}
+<meta name="description" content="${htmlEsc(desc)}"><meta http-equiv="refresh" content="0;url=${htmlEsc(target)}">
+<style>body{margin:0;background:#121315;color:#F4F1E8;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;text-align:center}a{color:#2BD67B}</style></head>
+<body><div><p>Opening <b>${htmlEsc(d.title)}</b> in Pulse Stream…</p><p><a href="${htmlEsc(target)}">Tap here if it doesn’t open</a></p></div>
+<script>location.replace(${JSON.stringify(target)})</script></body></html>`;
+  return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+}
+
 async function handle(req, env) {
   const origin = req.headers.get('Origin') || '';
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors(origin) });
+  {
+    const u = new URL(req.url);
+    if (req.method === 'GET' && (u.hostname === 'ps.dailynoor.org' || u.pathname.startsWith('/s/'))) {
+      await ensureSchema(env.DB);
+      const id = u.hostname === 'ps.dailynoor.org' ? u.pathname.slice(1) : u.pathname.slice(3);
+      return openShort(env.DB, id.replace(/\/+$/, ''));
+    }
+  }
   if (origin && !ALLOWED.includes(origin)) return json({ error: 'Not allowed' }, 403, origin);
   const db = env.DB;
   await ensureSchema(db);
@@ -115,6 +147,24 @@ async function handle(req, env) {
   const ok = (data) => json(data, 200, origin);
 
   if (path === '/' ) return ok({ ok: true, service: 'pulse-api' });
+
+  if (path === '/s' && req.method === 'POST') {
+    const p = String(body.p || '');
+    if (!/^[A-Za-z0-9_-]{20,4000}$/.test(p)) return E('Bad link');
+    const art = typeof body.art === 'string' && /^https:\/\//.test(body.art) && body.art.length < 1500 ? body.art : '';
+    const data = { p, at: Math.max(0, Math.floor(Number(body.at) || 0)) || undefined, title: clean(body.title, 160) || 'Shared on Pulse Stream', artist: clean(body.artist, 160), art, kind: clean(body.kind, 12) };
+    const hash = await sha256(JSON.stringify(data));
+    const found = await db.prepare('SELECT id FROM shorts WHERE hash = ?').bind(hash).first();
+    if (found) return ok({ id: found.id, url: 'https://ps.dailynoor.org/' + found.id });
+    if (await tooMany(db, 'short:' + ip, 300, 3600000)) return E('Too many links. Try again later.', 429);
+    await fail(db, 'short:' + ip);
+    for (let i = 0; i < 4; i++) {
+      const id = shortId();
+      const r = await db.prepare('INSERT OR IGNORE INTO shorts (id, hash, data, created) VALUES (?, ?, ?, ?)').bind(id, hash, JSON.stringify(data), NOW()).run();
+      if (r.meta.changes) return ok({ id, url: 'https://ps.dailynoor.org/' + id });
+    }
+    return E('Try again', 500);
+  }
 
   // ---- sign up / sign in ----
   if (path === '/signup' && req.method === 'POST') {

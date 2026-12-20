@@ -308,7 +308,7 @@ async function podcastEpisodes(show, { fresh = false } = {}) {
   const ref = showRef(show);
   const seenEp = new Set();
   out = out.filter((e) => {
-    const k1 = String(e.src || '').replace(/^https?:\/\//, '').replace(/[?#].*$/, '').toLowerCase();
+    const k1 = String(e.src || '').replace(/^https?:\/\//, '').replace(/[?#].*$/, '').toLowerCase() + '|' + normT(e.title);
     const k2 = normT(e.title) + '|' + String(e.date || '').slice(0, 10);
     if ((k1 && seenEp.has(k1)) || seenEp.has(k2)) return false;
     if (k1) seenEp.add(k1); seenEp.add(k2); return true;

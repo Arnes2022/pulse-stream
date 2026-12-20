@@ -32,6 +32,7 @@ const ICON = {
   shield: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>',
   camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   faceid: '<svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
@@ -2072,6 +2073,17 @@ function renderLibrary() {
 /* "On this phone": your own files as albums, artists, songs, lectures and Quran */
 const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const byOrder = (a, b) => (a.track || 999) - (b.track || 999) || coll.compare(a.title, b.title);
+// One speaker, many spellings: "Imam Anwar Al-Awlaki" = "Anwar al Awlaki"; "Shaykh"/"Sheikh"/"Dr." etc. ignored for matching.
+const HONOR = /^(?:(?:imam|imaam|shaykh|shaikh|sheikh|sheik|sh|shk|dr|doctor|prof|ustadh|ustaz|ustadha|mufti|mawlana|maulana|moulana|molana|sayyid|syed|shaheed|shahid|hafiz|hafidh|qari|qaari|br|brother|sis|sister|the|al-?imam|al-?shaykh|al-?sheikh)\.?\s+)+/i;
+const speakerKey = (n) => String(n || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['’`ʿʾ]/g, '').replace(HONOR, '').replace(/\b(al|el|ul|ad|ar|as|at|an|ash|az)[\s-]+/g, 'al').replace(/[^a-z0-9\u0600-\u06ff\u1200-\u137f]+/g, '').replace(/^al/, '');
+// "Al-Ma'thurat - Imam Shaheed Hasan Al-Banna" → speaker "Imam Shaheed Hasan Al-Banna", series "Al-Ma'thurat"
+function splitSpeaker(artist, album) {
+  const parts = String(artist || '').split(/\s+[-–—|]\s+/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2) return { name: artist || '', series: album || '' };
+  let i = parts.findIndex((x) => HONOR.test(x + ' '));
+  if (i < 0) i = parts.length - 1;
+  return { name: parts[i], series: album || parts.filter((_, k) => k !== i).join(' - ') };
+}
 function fileGroups(kind) {
   const F = state.files.filter((f) => kind === 'albums' || kind === 'artists' || kind === 'songs' ? f.cat === 'music' : kind === 'talks' ? f.cat === 'talk' : f.cat === 'quran');
   const map = new Map();
@@ -2079,15 +2091,28 @@ function fileGroups(kind) {
   F.forEach((f) => {
     const artist = f.artist || 'Unknown artist';
     if (kind === 'albums') add('al:' + (f.album || 'Singles · ' + artist).toLowerCase() + '|' + (f.album ? '' : artist.toLowerCase()), f.album || 'Singles', artist, f);
-    else if (kind === 'artists' || kind === 'quran') add('ar:' + artist.toLowerCase(), artist, '', f);
-    else if (kind === 'talks') add('sp:' + artist.toLowerCase(), f.artist || 'Unknown speaker', '', f);
+    else {   // artists, Quran reciters and speakers: merge spellings of the same person
+      const sp = kind === 'artists' ? { name: artist, series: f.album } : splitSpeaker(f.artist, f.album);
+      const k = speakerKey(sp.name) || 'unknown';
+      add((kind === 'talks' ? 'sp:' : 'ar:') + k, sp.name || (kind === 'talks' ? 'Unknown speaker' : 'Unknown'), '', sp.series !== f.album ? { ...f, album: sp.series } : f);
+      const g = map.get((kind === 'talks' ? 'sp:' : 'ar:') + k); (g.names ||= []).push(sp.name);
+    }
   });
-  return [...map.values()].map((g) => ({ ...g, items: g.items.sort(kind === 'talks' ? (a, b) => coll.compare(a.album || '', b.album || '') || byOrder(a, b) : byOrder) })).sort((a, b) => coll.compare(a.name, b.name));
+  // Show each merged person under the spelling used most (the fuller one on a tie).
+  map.forEach((g) => { if (g.names?.length) { const c = new Map(); g.names.forEach((n) => c.set(n, (c.get(n) || 0) + 1)); g.name = [...c.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0]; } });
+  return [...map.values()].map((g) => ({ ...g, items: g.items.sort(kind === 'talks' ? (a, b) => coll.compare(a.album || '', b.album || '') || byOrder(a, b) : byOrder) })).sort((a, b) => coll.compare(a.name.replace(HONOR, ''), b.name.replace(HONOR, '')));
 }
-function groupCover(g, round = false) {
-  if (g.art) return `<img class="${round ? 'fg-round' : 'fg-cover'}" src="${esc(g.art)}" alt="" loading="lazy">`;
+// Covers are rounded squares. Without a picture: a two-letter monogram on a colour gradient, with a small mark for the kind.
+function monogram(name) {
+  const w = String(name || '').replace(HONOR, '').replace(/\b(al|el|ul|ad|ar|as|ash|at|az)-/gi, '').split(/[\s-]+/).filter((x) => /[\p{L}\p{N}]/u.test(x));
+  const first = (x) => [...(x || '')].find((c) => /[\p{L}\p{N}]/u.test(c)) || '';
+  return ((first(w[0]) + (w.length > 1 ? first(w[w.length - 1]) : '')).toUpperCase()) || '♪';
+}
+function groupCover(g, kind = '') {
+  if (g.art) return `<img class="fg-cover" src="${esc(g.art)}" alt="" loading="lazy">`;
   const hue = [...g.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-  return `<span class="${round ? 'fg-round' : 'fg-cover'} fg-ph" style="background:linear-gradient(135deg,hsl(${hue} 45% 32%),hsl(${(hue + 50) % 360} 55% 22%))">${esc(g.name.trim().charAt(0).toUpperCase() || '♪')}</span>`;
+  const mark = kind === 'talks' ? ICON.mic : kind === 'quran' ? ICON.moon : ICON.music;
+  return `<span class="fg-cover fg-ph" style="--h:${hue}"><b>${esc(monogram(g.name))}</b><i>${mark}</i></span>`;
 }
 function myFilesBlock() {
   const counts = { albums: state.files.filter((f) => f.cat === 'music').length, talks: state.files.filter((f) => f.cat === 'talk').length, quran: state.files.filter((f) => f.cat === 'quran').length };
@@ -2103,8 +2128,7 @@ function myFilesBlock() {
     body = `<div class="list">${lists.files.map((f, i) => itemRow(f, 'files', i)).join('')}</div>`;
   } else {
     const G = fileGroups(t); lists.fileGroups = G;
-    const round = t === 'artists' || t === 'talks' || t === 'quran';
-    body = G.length ? `<div class="fg-grid">${G.map((g, i) => `<button class="fg-tile" data-act="fg-open" data-i="${i}">${groupCover(g, round)}<b>${esc(g.name)}</b><small>${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}</small></button>`).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
+    body = G.length ? `<div class="fg-grid">${G.map((g, i) => `<button class="fg-tile" data-act="fg-open" data-i="${i}">${groupCover(g, t)}<b>${esc(g.name)}</b><small>${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}</small></button>`).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
   }
   return `<div class="sec-head"><h2 class="eyebrow">On this phone · ${state.files.length}</h2><button class="more" data-act="add-files">${ICON.plus} Add files</button></div>
     ${scanning ? `<div class="scan-note" id="scanNote">Sorting your files… ${scanning.done}/${scanning.total}</div>` : ''}
@@ -2142,7 +2166,7 @@ function renderFileGroup() {
   } else rows = `<div class="list numbered">${g.items.map((f, i) => itemRow(f, 'fgItems', i, { extra: fileMenuBtn(i) })).join('')}</div>`;
   const total = g.items.reduce((a, f) => a + (f.duration || 0), 0);
   main.innerHTML = `<div class="header"><button class="round" data-act="fg-back" aria-label="Back">${ICON.back}</button><span></span><span style="width:44px"></span></div>
-    <div class="album-head">${groupCover(g, fg.tab !== 'albums').replace(/class="(fg-cover|fg-round)/, 'class="$1 big')}
+    <div class="album-head">${groupCover(g, fg.tab).replace('class="fg-cover', 'class="fg-cover big')}
       <h1 class="album-title">${esc(g.name)}</h1>
       <div class="album-sub">${fg.tab === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${talk ? 'talk' : fg.tab === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}${total >= 60 ? ' · ' + (total >= 3600 ? Math.floor(total / 3600) + ' h ' : '') + Math.round((total % 3600) / 60) + ' min' : ''}</div>
       <div class="album-actions"><button class="circle-btn" data-act="fg-shuffle" aria-label="Shuffle">${ICON.shuffle}</button>

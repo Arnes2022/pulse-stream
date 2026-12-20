@@ -20,6 +20,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS fails (key TEXT, at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, code_hash TEXT, expires INTEGER, tries INTEGER DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS avatars (user_id INTEGER PRIMARY KEY, data TEXT, updated INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, jwk TEXT NOT NULL, alg INTEGER, sign_count INTEGER DEFAULT 0, name TEXT, transports TEXT, created INTEGER, last_used INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys (user_id)`,
+  `CREATE TABLE IF NOT EXISTS challenges (id TEXT PRIMARY KEY, challenge TEXT, user_id INTEGER, kind TEXT, rp TEXT, expires INTEGER)`,
   `CREATE TABLE IF NOT EXISTS shorts (id TEXT PRIMARY KEY, hash TEXT UNIQUE, data TEXT, created INTEGER, hits INTEGER DEFAULT 0)`,
 ];
 
@@ -128,6 +131,77 @@ function slimItem(t) {
     show: t.show && typeof t.show === 'object' ? { id: clean(t.show.id, 60), title: clean(t.show.title, 200), art: url(t.show.art), feedUrl: url(t.show.feedUrl) } : undefined,
     transcript: t.transcript && url(t.transcript.url) ? { url: url(t.transcript.url), type: clean(t.transcript.type, 40) } : undefined };
   return out.id ? out : null;
+}
+
+// ---- passkeys (Face ID / fingerprint sign-in, WebAuthn) ----
+// The phone keeps the private key; we keep only the public key and check signatures.
+const PASSKEY_RP = { 'https://pulse.dailynoor.org': 'pulse.dailynoor.org', 'http://localhost:8767': 'localhost' };
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), (c) => c.charCodeAt(0));
+const sha256b = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+const eqBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+// Minimal CBOR reader, enough for WebAuthn attestation objects and COSE keys.
+function cbor(bytes) {
+  let i = 0;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const len = (info) => { if (info < 24) return info; if (info === 24) return bytes[i++]; if (info === 25) { const v = dv.getUint16(i); i += 2; return v; } if (info === 26) { const v = dv.getUint32(i); i += 4; return v; } if (info === 27) { const v = Number(dv.getBigUint64(i)); i += 8; return v; } throw new Error('cbor len'); };
+  const item = () => {
+    const b = bytes[i++], major = b >> 5, info = b & 31;
+    if (major === 0) return len(info);
+    if (major === 1) return -1 - len(info);
+    if (major === 2) { const n = len(info); const v = bytes.slice(i, i + n); i += n; return v; }
+    if (major === 3) { const n = len(info); const v = new TextDecoder().decode(bytes.slice(i, i + n)); i += n; return v; }
+    if (major === 4) { const n = len(info); const a = []; for (let k = 0; k < n; k++) a.push(item()); return a; }
+    if (major === 5) { const n = len(info); const m = new Map(); for (let k = 0; k < n; k++) { const key = item(); m.set(key, item()); } return m; }
+    if (major === 7) { if (info === 20) return false; if (info === 21) return true; if (info === 22) return null; throw new Error('cbor simple'); }
+    throw new Error('cbor type');
+  };
+  const v = item();
+  return { value: v, end: i };
+}
+function parseAuthData(ad) {
+  const out = { rpIdHash: ad.slice(0, 32), flags: ad[32], signCount: new DataView(ad.buffer, ad.byteOffset + 33, 4).getUint32(0) };
+  if (out.flags & 0x40) {
+    const credLen = (ad[53] << 8) | ad[54];
+    out.credId = ad.slice(55, 55 + credLen);
+    const k = cbor(ad.slice(55 + credLen));
+    out.cose = k.value;
+  }
+  return out;
+}
+function coseToJwk(m) {
+  const alg = m.get(3);
+  if (m.get(1) === 2 && alg === -7 && m.get(-1) === 1) return { alg, jwk: { kty: 'EC', crv: 'P-256', x: b64u(m.get(-2)), y: b64u(m.get(-3)), ext: true } };
+  if (m.get(1) === 3 && alg === -257) return { alg, jwk: { kty: 'RSA', n: b64u(m.get(-1)), e: b64u(m.get(-2)), alg: 'RS256', ext: true } };
+  throw new Error('Unsupported key type');
+}
+function derToRaw(der) {   // ECDSA signatures come DER-encoded; WebCrypto wants r||s
+  let i = 2; if (der[1] & 0x80) i += der[1] & 0x7f;
+  const rd = () => { i++; const n = der[i++]; let v = der.slice(i, i + n); i += n; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
+  const r = rd(), s2 = rd(); const out = new Uint8Array(64); out.set(r); out.set(s2, 32); return out;
+}
+async function verifySig(row, data, sig) {
+  const jwk = JSON.parse(row.jwk);
+  if (row.alg === -7) { const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, derToRaw(sig), data); }
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  return crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sig, data);
+}
+async function newChallenge(db, kind, rp, userId = null) {
+  const id = rand(16), challenge = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  await db.prepare('DELETE FROM challenges WHERE expires < ?').bind(NOW()).run();
+  await db.prepare('INSERT INTO challenges (id, challenge, user_id, kind, rp, expires) VALUES (?, ?, ?, ?, ?, ?)').bind(id, challenge, userId, kind, rp, NOW() + 300000).run();
+  return { id, challenge };
+}
+async function takeChallenge(db, id, kind) {
+  const row = await db.prepare('SELECT * FROM challenges WHERE id = ? AND kind = ?').bind(String(id || ''), kind).first();
+  if (row) await db.prepare('DELETE FROM challenges WHERE id = ?').bind(row.id).run();
+  return row && row.expires > NOW() ? row : null;
+}
+function checkClientData(cdBytes, type, challenge, origin) {
+  const cd = JSON.parse(new TextDecoder().decode(cdBytes));
+  if (cd.type !== type) throw new Error('Wrong type');
+  if (cd.challenge !== challenge) throw new Error('Wrong challenge');
+  if (cd.origin !== origin) throw new Error('Wrong site');
 }
 
 // ---- short share links: ps.dailynoor.org/<id> → a preview card, then the song or episode in Pulse Stream ----
@@ -278,6 +352,81 @@ async function handle(req, env) {
   const user = await me(req, db);
   const need = () => E('Sign in first.', 401);
 
+  // ---- passkeys ----
+  if (path.startsWith('/passkey')) {
+    const rpId = PASSKEY_RP[origin];
+    if (!rpId) return E('Face ID / fingerprint sign-in works on pulse.dailynoor.org.');
+    try {
+      if (path === '/passkey/register/options' && req.method === 'POST') {
+        if (!user) return need();
+        if (await tooMany(db, 'pkopt:' + user.id, 30, 3600000)) return E('Too many tries. Wait a while.', 429);
+        await fail(db, 'pkopt:' + user.id);
+        const ch = await newChallenge(db, 'reg', rpId, user.id);
+        const existing = (await db.prepare('SELECT id, transports FROM passkeys WHERE user_id = ?').bind(user.id).all()).results;
+        const handle = b64u((await sha256b(new TextEncoder().encode('pulse-user:' + user.id))).slice(0, 16));
+        return ok({ challengeId: ch.id, publicKey: { challenge: ch.challenge, rp: { id: rpId, name: 'Pulse Stream' }, user: { id: handle, name: user.email || user.username, displayName: user.name },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: 120000, attestation: 'none',
+          authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+          excludeCredentials: existing.map((x) => ({ type: 'public-key', id: x.id, transports: x.transports ? JSON.parse(x.transports) : undefined })) } });
+      }
+      if (path === '/passkey/register/verify' && req.method === 'POST') {
+        if (!user) return need();
+        const ch = await takeChallenge(db, body.challengeId, 'reg');
+        if (!ch || ch.user_id !== user.id || ch.rp !== rpId) return E('This took too long. Try again.');
+        const c = body.credential || {};
+        checkClientData(unb64u(c.response?.clientDataJSON), 'webauthn.create', ch.challenge, origin);
+        const att = cbor(unb64u(c.response?.attestationObject)).value;
+        const ad = parseAuthData(att.get('authData'));
+        if (!eqBytes(ad.rpIdHash, await sha256b(new TextEncoder().encode(rpId)))) return E('Wrong site.');
+        if (!(ad.flags & 0x01) || !(ad.flags & 0x04)) return E('Face ID or fingerprint wasn’t confirmed.');
+        if (!ad.credId || !ad.cose) return E('No key received.');
+        const id = b64u(ad.credId);
+        if (id !== c.id) return E('Key mismatch.');
+        const { alg, jwk } = coseToJwk(ad.cose);
+        const name = clean(body.name, 40) || 'This device';
+        const transports = Array.isArray(c.response?.transports) ? JSON.stringify(c.response.transports.slice(0, 6).map((t) => clean(t, 20))) : null;
+        await db.prepare('INSERT INTO passkeys (id, user_id, jwk, alg, sign_count, name, transports, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, user.id, JSON.stringify(jwk), alg, ad.signCount, name, transports, NOW()).run();
+        return ok({ ok: true, passkey: { id, name, created: NOW() } });
+      }
+      if (path === '/passkey/login/options' && req.method === 'POST') {
+        if (await tooMany(db, 'pklogin:' + ip, 60, 900000)) return E('Too many tries. Wait 15 minutes.', 429);
+        await fail(db, 'pklogin:' + ip);
+        const ch = await newChallenge(db, 'auth', rpId);
+        return ok({ challengeId: ch.id, publicKey: { challenge: ch.challenge, rpId, timeout: 120000, userVerification: 'required', allowCredentials: [] } });
+      }
+      if (path === '/passkey/login/verify' && req.method === 'POST') {
+        const ch = await takeChallenge(db, body.challengeId, 'auth');
+        if (!ch || ch.rp !== rpId) return E('This took too long. Try again.');
+        const c = body.credential || {};
+        const row = await db.prepare('SELECT p.*, u.blocked FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.id = ?').bind(String(c.id || '')).first();
+        if (!row) return E('This passkey isn’t on any Pulse Stream account any more. Sign in with your password.', 401);
+        if (row.blocked) return E('This account has been blocked. Contact Pulse Stream for help.', 403);
+        const cdBytes = unb64u(c.response?.clientDataJSON), adBytes = unb64u(c.response?.authenticatorData);
+        checkClientData(cdBytes, 'webauthn.get', ch.challenge, origin);
+        const ad = parseAuthData(adBytes);
+        if (!eqBytes(ad.rpIdHash, await sha256b(new TextEncoder().encode(rpId)))) return E('Wrong site.');
+        if (!(ad.flags & 0x01) || !(ad.flags & 0x04)) return E('Face ID or fingerprint wasn’t confirmed.');
+        const data = new Uint8Array(adBytes.length + 32); data.set(adBytes); data.set(await sha256b(cdBytes), adBytes.length);
+        if (!(await verifySig(row, data, unb64u(c.response?.signature)))) return E('Sign-in couldn’t be verified.', 401);
+        if (row.sign_count > 0 && ad.signCount > 0 && ad.signCount <= row.sign_count) return E('This passkey looks copied. Sign in with your password.', 401);
+        await db.prepare('UPDATE passkeys SET sign_count = ?, last_used = ? WHERE id = ?').bind(ad.signCount, NOW(), row.id).run();
+        const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(row.user_id).first();
+        return ok({ token: await newSession(db, u.id), user: privateUser(u, env) });
+      }
+    } catch (e) { return E('Face ID / fingerprint sign-in didn’t work. Try again or use your password.'); }
+  }
+  if (path === '/passkeys' && req.method === 'GET') {
+    if (!user) return need();
+    const rows = (await db.prepare('SELECT id, name, created, last_used FROM passkeys WHERE user_id = ? ORDER BY created').bind(user.id).all()).results;
+    return ok({ passkeys: rows });
+  }
+  const pkDel = path.match(/^\/passkeys\/([A-Za-z0-9_-]{10,400})$/);
+  if (pkDel && req.method === 'DELETE') {
+    if (!user) return need();
+    await db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?').bind(pkDel[1], user.id).run();
+    return ok({ ok: true });
+  }
+
   if (path === '/logout' && req.method === 'POST') { if (user) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(user.token_hash).run(); return ok({ ok: true }); }
 
   if (path === '/me') {
@@ -292,6 +441,7 @@ async function handle(req, env) {
     if (req.method === 'DELETE') {
       await db.prepare('DELETE FROM resets WHERE user_id = ?').bind(user.id).run();
       await db.prepare('DELETE FROM avatars WHERE user_id = ?').bind(user.id).run();
+      await db.prepare('DELETE FROM passkeys WHERE user_id = ?').bind(user.id).run();
       await db.batch(['DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
         .map((q) => { const st = db.prepare(q); return q.includes('OR') ? st.bind(user.id, user.id) : st.bind(user.id); }));
       return ok({ ok: true });
@@ -420,7 +570,7 @@ async function handle(req, env) {
       }
       if (!am[2] && req.method === 'DELETE') {
         if (selfOrAdmin) return E('Managers can’t be deleted here.');
-        await db.batch(['DELETE FROM avatars WHERE user_id = ?', 'DELETE FROM resets WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
+        await db.batch(['DELETE FROM passkeys WHERE user_id = ?', 'DELETE FROM avatars WHERE user_id = ?', 'DELETE FROM resets WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
           .map((q) => { const st = db.prepare(q); return q.includes('OR') ? st.bind(t.id, t.id) : st.bind(t.id); }));
         return ok({ ok: true });
       }

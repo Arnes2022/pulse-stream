@@ -31,6 +31,7 @@ const ICON = {
   eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>',
   camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  faceid: '<svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
@@ -2382,11 +2383,13 @@ async function renderAccTab() {
     const me = state.me;
     body.innerHTML = `<div class="setting-row"><div><b>Public activity</b><div class="item-sub">Let people see your likes, followed artists and activity. Your name and @username are always visible.</div></div>
         <button class="switch ${me.public ? 'on' : ''}" data-act="acc-public" role="switch" aria-checked="${!!me.public}" aria-label="Public activity"><i></i></button></div>
+      <div class="setting-row pk-setting"><div style="flex:1"><b>${bioName()} / fingerprint sign-in</b><div class="item-sub">Sign in with your face or fingerprint instead of typing your password. Each device you add appears here.</div><div id="pkBox" style="margin-top:8px">${skeletonList(1)}</div></div></div>
       <div class="setting-row"><div><b>Email</b><div class="item-sub">${me.email ? esc(me.email) + ' · only used to reset your password' : 'Add an email so you can reset your password if you forget it.'}</div></div>
         <button class="btn" data-act="acc-email">${me.email ? 'Change' : 'Add email'}</button></div>
       <div class="setting-row"><div><b>Synced</b><div class="item-sub">${likedSongs().length} liked songs, ${likedEpisodes().length} liked episodes and ${state.artistsFollowed.length} artists are saved to your account, so they appear on any phone you sign in on.</div></div></div>
       <button class="btn" style="margin-top:12px" data-act="acc-signout">Sign out</button>
       <button class="btn danger-btn" style="margin-top:12px" data-act="acc-delete">Delete my account</button>`;
+    renderPasskeys();
   }
 }
 // Follow buttons in a people list show the right state.
@@ -2405,12 +2408,13 @@ function renderSignIn() {
   let form = '';
   if (mode === 'signin' || mode === 'signup') {
     const up = mode === 'signup';
-    form = `<div class="chips" role="tablist"><button class="chip ${up ? '' : 'active'}" data-act="auth-mode" data-mode="signin">Sign in</button><button class="chip ${up ? 'active' : ''}" data-act="auth-mode" data-mode="signup">Create account</button></div>
+    form = `${!up && pkSupported() ? `<button class="pk-go" data-act="pk-signin">${ICON.faceid}<span>Sign in with ${bioName()}</span></button><div class="or-line"><span>or use your password</span></div>` : ''}
+      <div class="chips" role="tablist"><button class="chip ${up ? '' : 'active'}" data-act="auth-mode" data-mode="signin">Sign in</button><button class="chip ${up ? 'active' : ''}" data-act="auth-mode" data-mode="signup">Create account</button></div>
       <form id="authForm" method="post" action="#account" autocomplete="on">
         ${up ? `<label class="field-label">Email<input class="field" name="email" id="username" type="email" autocomplete="username email" required maxlength="254" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com"></label>
         <label class="field-label">Username<input class="field" name="handle" id="handle" autocomplete="nickname" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocapitalize="none" spellcheck="false" placeholder="letters, numbers, _ or ."></label>
         <label class="field-label">Your name<input class="field" name="name" autocomplete="name" maxlength="40" placeholder="How friends will see you"></label>`
-        : `<label class="field-label">Email or username<input class="field" name="username" id="username" autocomplete="username" required maxlength="254" autocapitalize="none" spellcheck="false" value="${esc(remembered)}" placeholder="you@example.com or @username"></label>`}
+        : `<label class="field-label">Email or username<input class="field" name="username" id="username" autocomplete="username webauthn" required maxlength="254" autocapitalize="none" spellcheck="false" value="${esc(remembered)}" placeholder="you@example.com or @username"></label>`}
         <label class="field-label">Password<span class="pw-wrap"><input class="field" name="password" id="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="${up ? 8 : 1}" placeholder="${up ? 'At least 8 characters' : ''}"><button type="button" class="pw-eye" data-act="pw-toggle" aria-label="Show password">${ICON.eye}</button></span></label>
         <label class="check-row"><input type="checkbox" name="remember" ${load('rememberLogin', true) ? 'checked' : ''}> Remember my email on this phone</label>
         <div class="auth-err" id="authErr" role="alert"></div>
@@ -2462,10 +2466,91 @@ function renderSignIn() {
       await mergeFromAccount().catch(() => {});
       toast(mode === 'signup' ? `Welcome, ${d.user.name}` : mode === 'signin' ? `Signed in as @${d.user.username}` : 'Password changed · you’re signed in');
       state.accTab = mode === 'signup' ? 'people' : 'feed';
+      pkAbort?.abort();
       renderAccount();
+      setTimeout(offerPasskey, 700);
     } catch (x) { err.textContent = x.message; btn.disabled = false; }
   });
-  if (mode === 'signin') offerSavedPassword();
+  if (mode === 'signin') (async () => { if (!load('pkOn', false)) await offerSavedPassword(); if (pkSupported() && state.authMode === 'signin' && !state.me) passkeySignIn(true); })();
+}
+/* ---------- passkeys: sign in with Face ID / fingerprint ---------- */
+const pkSupported = () => !!(window.PublicKeyCredential && navigator.credentials?.create) && location.protocol === 'https:' || (window.PublicKeyCredential && location.hostname === 'localhost');
+const b64uEnc = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64uDec = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0)).buffer;
+const bioName = () => /iPhone|iPad/.test(navigator.userAgent) ? 'Face ID' : /Mac/.test(navigator.userAgent) ? 'Touch ID' : /Android/.test(navigator.userAgent) ? 'fingerprint' : 'Windows Hello';
+function deviceName() {
+  const ua = navigator.userAgent;
+  const dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? ((ua.match(/Android [^;]*;\s*([^;)]+)/) || [])[1] || 'Android phone').replace(/ Build.*/, '') : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows PC' : 'This device';
+  return dev.slice(0, 40);
+}
+let pkAbort = null;
+async function setupPasskey() {
+  if (!pkSupported()) { toast('This browser can’t use Face ID / fingerprint sign-in'); return false; }
+  try {
+    const o = await api('/passkey/register/options', { method: 'POST' });
+    const pk = o.publicKey;
+    pk.challenge = b64uDec(pk.challenge); pk.user.id = b64uDec(pk.user.id);
+    pk.excludeCredentials = (pk.excludeCredentials || []).map((c) => ({ ...c, id: b64uDec(c.id) }));
+    pkAbort?.abort();
+    const cred = await navigator.credentials.create({ publicKey: pk });
+    await api('/passkey/register/verify', { method: 'POST', body: { challengeId: o.challengeId, name: deviceName(),
+      credential: { id: cred.id, type: cred.type, response: { clientDataJSON: b64uEnc(cred.response.clientDataJSON), attestationObject: b64uEnc(cred.response.attestationObject), transports: cred.response.getTransports?.() || [] } } } });
+    save('pkOn', true);
+    toast(`${bioName()} sign-in is on for this device`);
+    return true;
+  } catch (x) {
+    if (x.name === 'InvalidStateError') toast('This device already has Face ID / fingerprint sign-in for your account');
+    else if (x.name === 'NotAllowedError') toast('Cancelled');
+    else toast(x.message || 'Couldn’t set it up. Try again.');
+    return false;
+  }
+}
+// conditional = true: offer the passkey quietly in the email box's autofill list
+async function passkeySignIn(conditional = false) {
+  if (!pkSupported()) return;
+  if (conditional && !(await PublicKeyCredential.isConditionalMediationAvailable?.().catch(() => false))) return;
+  pkAbort?.abort();
+  const ctl = new AbortController(); pkAbort = ctl;
+  try {
+    const o = await api('/passkey/login/options', { method: 'POST' });
+    const pk = { ...o.publicKey, challenge: b64uDec(o.publicKey.challenge) };
+    const cred = await navigator.credentials.get({ publicKey: pk, signal: ctl.signal, ...(conditional ? { mediation: 'conditional' } : {}) });
+    if (!cred) return;
+    const btn = $('.pk-go'); if (btn) btn.disabled = true;
+    const d = await api('/passkey/login/verify', { method: 'POST', body: { challengeId: o.challengeId, credential: { id: cred.id, type: cred.type,
+      response: { clientDataJSON: b64uEnc(cred.response.clientDataJSON), authenticatorData: b64uEnc(cred.response.authenticatorData), signature: b64uEnc(cred.response.signature), userHandle: cred.response.userHandle ? b64uEnc(cred.response.userHandle) : null } } } });
+    setSession(d.token, d.user); save('pkOn', true);
+    await mergeFromAccount().catch(() => {});
+    toast(`Signed in as @${d.user.username}`);
+    state.accTab = 'feed'; renderAccount();
+  } catch (x) {
+    if (ctl.signal.aborted || x.name === 'AbortError') return;
+    const err = $('#authErr');
+    const msg = x.name === 'NotAllowedError' ? 'Cancelled, or no Face ID / fingerprint sign-in saved on this device yet. Sign in with your password, then turn it on.' : x.message;
+    if (!conditional && err) err.textContent = msg;
+    const btn = $('.pk-go'); if (btn) btn.disabled = false;
+  } finally { if (pkAbort === ctl) pkAbort = null; }
+}
+// After a password sign-in, offer to turn it on (once per device unless they choose it later).
+function offerPasskey() {
+  if (!pkSupported() || load('pkOn', false) || load('pkAsked', false)) return;
+  save('pkAsked', true);
+  openSheet('Sign in faster', `<div class="pk-offer"><div class="pk-icon">${ICON.faceid}</div>
+    <p>Use <b>${bioName()}</b> to sign in to Pulse Stream next time. No password to type.</p>
+    <p class="item-sub">Your face or fingerprint never leaves this device. Pulse Stream only gets a secure key that works on this site alone.</p>
+    <button class="btn btn-solid pk-wide" data-act="pk-setup">${ICON.faceid} Turn on ${bioName()}</button>
+    <button class="more" data-act="sheet-close" style="margin-top:10px">Not now</button></div>`);
+}
+async function renderPasskeys() {
+  const box = $('#pkBox'); if (!box) return;
+  if (!pkSupported()) { box.innerHTML = '<div class="item-sub">This browser can’t use Face ID / fingerprint sign-in. Open Pulse Stream in Safari or Chrome on your phone.</div>'; return; }
+  try {
+    const d = await api('/passkeys');
+    if (!$('#pkBox')) return;
+    lists.passkeys = d.passkeys;
+    $('#pkBox').innerHTML = (d.passkeys.length ? d.passkeys.map((k, i) => `<div class="pk-row">${ICON.faceid}<span><b>${esc(k.name)}</b><small>Added ${dt(k.created)}${k.last_used ? ' · last used ' + ago(k.last_used) : ''}</small></span><button class="btn" data-act="pk-remove" data-i="${i}">Remove</button></div>`).join('')
+      : `<div class="item-sub">Not set up yet.</div>`) + `<button class="btn btn-solid" style="margin-top:10px" data-act="pk-setup">${ICON.faceid} ${d.passkeys.length ? 'Add this device' : 'Turn on ' + bioName()}</button>`;
+  } catch (x) { if ($('#pkBox')) $('#pkBox').innerHTML = `<div class="item-sub">${esc(x.message)}</div>`; }
 }
 // Ask the phone's password manager to keep the sign-in (Android / Chrome do this here;
 // iPhone's Keychain offers on its own when the form is sent, thanks to the autocomplete markup).
@@ -2802,6 +2887,14 @@ document.addEventListener('click', (e) => {
     case 'profile-tab': state.profileTab = el.dataset.tab; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.profileTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderProfileTab(); break;
     case 'acc-edit': editProfile(); break;
     case 'acc-email': editEmail(); break;
+    case 'pk-signin': { const err = $('#authErr'); if (err) err.textContent = ''; passkeySignIn(false); break; }
+    case 'pk-setup': closeSheet(); setupPasskey().then((okd) => { if (okd) renderPasskeys(); }); break;
+    case 'pk-remove': {
+      const k = lists.passkeys?.[i]; if (!k) break;
+      openSheet('Remove sign-in?', `<p class="item-sub">${esc(k.name)} will need your password to sign in again. To delete the key from the device too, remove “pulse.dailynoor.org” in the phone’s Passwords settings.</p><button class="btn danger-btn" data-act="pk-remove-yes" data-i="${i}">Remove ${esc(k.name)}</button>`);
+      break;
+    }
+    case 'pk-remove-yes': { const k = lists.passkeys?.[i]; if (k) api('/passkeys/' + encodeURIComponent(k.id), { method: 'DELETE' }).then(() => { closeSheet(); toast('Removed'); save('pkOn', false); renderPasskeys(); }, (x) => toast(x.message)); break; }
     case 'pic-remove': api('/me/avatar', { method: 'DELETE' }).then((d) => { state.me = d.user; save('me', d.user); closeSheet(); toast('Picture removed'); renderAccount(); }, (x) => toast(x.message)); break;
     case 'pic-tap': if (state.me) editProfile(); break;
     case 'mgr-user': if (lists.mgr?.[i]) managerUserSheet(lists.mgr[i]); break;

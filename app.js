@@ -196,7 +196,7 @@ const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--re
 
 /* ---------- state ---------- */
 const state = {
-  view: 'home', libQuery: '', podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
+  view: 'home', libQuery: '', fileTab: 'albums', fileGroup: null, podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
   radioCat: 0, radioQuery: '', favTab: 'songs', searchQuery: '',
   history: load('history', []), playlists: load('playlists', []), openPlaylist: null, sleep: null,
   follows: load('follows', []), latest: load('latest', {}), stations: load('stations', []),
@@ -711,6 +711,7 @@ async function loadLyrics(t) {
   state.lyrics = { status: 'loading', lines: [], plain: '', trackId: t.id };
   renderLyrics();
   if (t.lrc) { state.lyrics = { status: 'synced', lines: t.lrc, plain: '', trackId: t.id }; renderLyrics(); return; }
+  if (t.kind === 'file' && t.cat && t.cat !== 'music') { state.lyrics = { status: 'episode', lines: [], plain: t.cat === 'quran' ? 'Quran recitation from your phone.' : 'Talk from your phone' + (t.album ? ' · ' + t.album : '') + '.', trackId: t.id }; renderLyrics(); return; }
   if (t.kind === 'episode') {
     if (t.transcript) {
       state.lyrics = { status: 'loading', lines: [], plain: '', trackId: t.id, transcript: true }; renderLyrics();
@@ -845,18 +846,112 @@ const DB = {
     });
   },
   all: (store = 'files') => DB.run(store, 'readonly', (st) => st.getAll()),
+  get: (id, store = 'files') => DB.run(store, 'readonly', (st) => st.get(id)),
   put: (rec, store = 'files') => DB.run(store, 'readwrite', (st) => st.put(rec)),
   del: (id, store = 'files') => DB.run(store, 'readwrite', (st) => st.delete(id)),
   clear: (store = 'files') => DB.run(store, 'readwrite', (st) => st.clear()),
 };
-const fileTrack = (r) => ({ id: r.id, kind: 'file', title: r.title, artist: r.artist, art: '', duration: 0, preview: false, src: URL.createObjectURL(r.blob) });
+const fileTrack = (r) => ({ id: r.id, kind: 'file', title: r.title, artist: r.artist, album: r.album || '', track: r.track || 0, year: r.year || '', genre: r.genre || '',
+  cat: r.cat || 'music', art: r.coverBlob ? URL.createObjectURL(r.coverBlob) : (r.coverUrl || ''), duration: r.duration || 0, preview: false, scanned: r.scanned || 0, added: r.added || 0,
+  src: URL.createObjectURL(r.blob) });
 async function loadSavedFiles() {
   try {
     const recs = await DB.all();
     recs.sort((a, b) => (a.added || 0) - (b.added || 0));
     state.files = recs.map(fileTrack);
     if (state.view === 'library') renderLibrary();
+    const todo = state.files.filter((f) => (f.scanned || 0) < SCAN_V).map((f) => f.id);
+    if (todo.length) recognizeFiles(todo);
   } catch { /* storage not available (private window) — files work for this visit only */ }
+}
+
+/* ---------- recognising your own audio files ----------
+   1. read the tags inside the file (title, artist, album, track no., cover) with jsmediatags
+   2. fall back to the file name ("01 - Artist - Title.mp3")
+   3. sort it: music, lectures & podcasts, or Quran
+   4. for music, fill a missing album or cover from Apple's catalogue */
+const SCAN_V = 2;
+let tagLib = null;
+const loadTagLib = () => tagLib || (tagLib = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'assets/vendor/jsmediatags.min.js'; sc.onload = () => res(window.jsmediatags); sc.onerror = rej; document.head.appendChild(sc); }));
+async function readTags(blob) {
+  try {
+    const lib = await loadTagLib();
+    return await new Promise((res) => lib.read(blob, { onSuccess: (t) => res(t.tags || {}), onError: () => res({}) }));
+  } catch { return {}; }
+}
+const blobDuration = (blob) => new Promise((res) => {
+  const a = new Audio(); const u = URL.createObjectURL(blob); let done = false;
+  const end = (v) => { if (done) return; done = true; URL.revokeObjectURL(u); a.src = ''; res(v); };
+  a.preload = 'metadata'; a.onloadedmetadata = () => end(isFinite(a.duration) ? a.duration : 0); a.onerror = () => end(0); setTimeout(() => end(0), 8000); a.src = u;
+});
+const TALK_RE = /\b(lecture|lectures|khutba|khutbah|jumu?'?ah? khutbah|tafsir|tafseer|dars|duroos|bayan|sermon|talk|podcast|episode|ep\.? ?\d|part \d|pt\.? ?\d|session|class|halaqa|halaqah|seerah|sirah|series|reminder|q ?& ?a|muhadara|audiobook|chapter)\b|محاضرة|درس|خطبة|تفسير|ሙሐደራ|ደርስ|ኹጥባ|ተፍሲር/i;
+const QURAN_RE = /\b(quran|qur'an|koran|surah|surat|sura|juz|tilawa|tilawah|recitation|murattal|mujawwad)\b|القرآن|قرآن|سورة|سورة|تلاوة|ቁርኣን|ቁርዓን|ሱረቱ/i;
+const MUSIC_GENRE = /pop|rock|hip.?hop|rap|r&b|soul|jazz|blues|country|electronic|dance|reggae|classical|folk|world|latin|afro|nasheed|anasheed|soundtrack|instrumental|ethiopian|amharic|music/i;
+const TALK_GENRE = /speech|spoken|podcast|lecture|talk|audiobook|religio|islam|sermon|education/i;
+function classify(m, dur) {
+  const text = [m.title, m.album, m.artist, m.genre, m.fileName].join(' ');
+  if (QURAN_RE.test(text) && !/nasheed|anasheed/i.test(text)) return 'quran';
+  if (TALK_GENRE.test(m.genre || '') && !/nasheed/i.test(m.genre || '')) return 'talk';
+  if (TALK_RE.test(text)) return 'talk';
+  if (MUSIC_GENRE.test(m.genre || '')) return 'music';
+  return dur > 15 * 60 ? 'talk' : 'music';
+}
+function fromFileName(name) {
+  let n = name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  let track = 0;
+  const lead = n.match(/^(\d{1,3})\s*[-.)_ ]\s*(.+)$/); if (lead && lead[2].length > 2) { track = +lead[1]; n = lead[2]; }
+  n = n.replace(/\s*[([](official( music)? (audio|video)|lyrics?( video)?|audio|hq|hd|320kbps|128kbps)[)\]]/ig, '').trim();
+  const parts = n.split(/\s+[-–—]\s+/);
+  return parts.length > 1 ? { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim(), track } : { artist: '', title: n, track };
+}
+const normT = (x) => String(x || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)|\[.*?\]|feat\..*$|ft\..*$/g, '').replace(/[^a-z0-9\u0600-\u06ff\u1200-\u137f]+/g, ' ').trim();
+async function lookupSong(artist, title) {
+  try {
+    const d = await getJSON(`https://itunes.apple.com/search?${new URLSearchParams({ term: `${artist} ${title}`.trim(), media: 'music', entity: 'song', limit: 8 })}`);
+    const T = normT(title), A = normT(artist);
+    const best = (d.results || []).find((r) => normT(r.trackName) === T && (!A || normT(r.artistName).includes(A) || A.includes(normT(r.artistName))))
+      || (d.results || []).find((r) => normT(r.trackName).startsWith(T) && (!A || normT(r.artistName).includes(A.split(' ')[0])));
+    return best ? { album: best.collectionName, art: big(best.artworkUrl100), track: best.trackNumber, year: (best.releaseDate || '').slice(0, 4), genre: best.primaryGenreName, artist: best.artistName } : null;
+  } catch { return null; }
+}
+let scanning = null;
+async function recognizeFiles(ids) {
+  scanning = { done: 0, total: ids.length };
+  if (state.view === 'library') renderLibrary();
+  const work = [...ids];
+  const one = async () => {
+    for (let id = work.shift(); id; id = work.shift()) {
+      try {
+        const rec = await DB.get(id); if (!rec) continue;
+        const tags = await readTags(rec.blob);
+        const fn = fromFileName(rec.fileName || rec.title || '');
+        const m = { fileName: rec.fileName || '', title: (tags.title || '').trim() || fn.title || rec.title, artist: (tags.artist || '').trim() || fn.artist || (rec.artist !== 'My files' ? rec.artist : ''),
+          album: (tags.album || '').trim(), track: parseInt(String(tags.track || ''), 10) || fn.track || 0, year: String(tags.year || '').slice(0, 4), genre: (tags.genre || '').replace(/^\(\d+\)/, '').trim() };
+        const dur = rec.duration || await blobDuration(rec.blob);
+        const cat = rec.catManual ? rec.cat : classify(m, dur);
+        if (cat === 'talk' && !m.album) {   // "Patience Series Part 2" → series "Patience Series", number 2
+          const sm = m.title.match(/^(.{3,}?)\s*[-:,–]?\s*(?:part|pt\.?|episode|ep\.?|lecture|session|class|dars|day|vol\.?|volume)\s*(\d{1,3})\b/i);
+          if (sm) { m.album = sm[1].trim(); m.track = m.track || +sm[2]; }
+        }
+        let coverBlob = rec.coverBlob || null, coverUrl = rec.coverUrl || '';
+        const pic = tags.picture;
+        if (!coverBlob && pic && pic.data && pic.data.length > 200) coverBlob = new Blob([new Uint8Array(pic.data)], { type: pic.format || 'image/jpeg' });
+        if (cat === 'music' && m.title && m.artist && (!m.album || !coverBlob)) {
+          const hit = await lookupSong(m.artist, m.title);
+          if (hit) { m.album = m.album || hit.album; m.track = m.track || hit.track || 0; m.year = m.year || hit.year; m.genre = m.genre || hit.genre; if (!coverBlob) coverUrl = hit.art; }
+        }
+        const upd = { ...rec, ...(rec.edited ? {} : m), cat, duration: dur, coverBlob, coverUrl, scanned: SCAN_V };
+        await DB.put(upd);
+        const i = state.files.findIndex((f) => f.id === id);
+        if (i >= 0) { const nt = fileTrack(upd); URL.revokeObjectURL(nt.src); state.files[i] = { ...nt, src: state.files[i].src }; }
+      } catch { /* leave as it is */ }
+      scanning.done++;
+      if (state.view === 'library' && !state.openPlaylist && !state.fileGroup) { const c = $('#scanNote'); if (c) c.textContent = `Sorting your files… ${scanning.done}/${scanning.total}`; }
+    }
+  };
+  await Promise.all([one(), one()]);
+  scanning = null;
+  if (state.view === 'library') renderLibrary();
 }
 
 /* ---------- downloaded episodes ---------- */
@@ -1944,6 +2039,7 @@ function renderSearch() {
 const plTile = (pl) => `<button class="tile pl-tile" data-act="pl-open" data-id="${pl.id}">${plCover(pl)}<div class="tile-body"><div class="tile-title">${esc(pl.name)}</div><div class="tile-sub">${pl.tracks.length} items</div></div></button>`;
 function renderLibrary() {
   if (state.openPlaylist) return renderPlaylist();
+  if (state.fileGroup) return renderFileGroup();
   const prog = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at);
   lists.progress = prog.map(([, p]) => p.track);
   const dls = [...state.downloads.values()].sort((a, b) => (b.added || 0) - (a.added || 0));
@@ -1957,6 +2053,7 @@ function renderLibrary() {
       <button class="liked-tile" data-act="pl-open" data-id="liked-songs">${likedCover('songs')}<span><b>Liked Songs</b><small>${likedSongs().length} song${likedSongs().length === 1 ? '' : 's'}</small></span></button>
       <button class="liked-tile" data-act="pl-open" data-id="liked-eps">${likedCover('episodes')}<span><b>Liked Episodes</b><small>${likedEpisodes().length} episode${likedEpisodes().length === 1 ? '' : 's'}</small></span></button>
     </div>
+    ${myFilesBlock()}
     ${state.artistsFollowed.length ? `${section(`Artists you follow · ${state.artistsFollowed.length}`)}<div class="row">${state.artistsFollowed.map(artistBubble).join('')}</div>` : ''}
     <div class="sec-head"><h2 class="eyebrow">My playlists</h2><button class="more" data-act="pl-new">${ICON.plus} New playlist</button></div>
     ${state.playlists.length ? `<div class="row">${state.playlists.map(plTile).join('')}</div>` : '<div class="empty">Make collections of songs, recitations, episodes and stations. Tap ⋯ next to anything, or “Add to playlist” in the player.</div>'}
@@ -1965,10 +2062,91 @@ function renderLibrary() {
     ${section(`Downloaded episodes${dls.length ? ' · ' + mb(total) : ''}`)}
     ${dls.length ? `<div class="list">${lists.downloads.map((t, i) => itemRow(t, 'downloads', i, { extra: `<button class="icon-btn" data-act="dl-remove" data-id="${esc(t.id)}" aria-label="Delete download">${ICON.trash}</button>` })).join('')}</div>`
       : '<div class="empty">Tap the download arrow next to any episode to keep it on this device for listening without internet.</div>'}
-    ${section('My music files')}
-    <div class="list">${lists.files.map((t, i) => itemRow(t, 'files', i, t.kind === 'file' ? { extra: `<button class="icon-btn" data-act="file-remove" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.title)}">${ICON.trash}</button>` } : {})).join('')}</div>
-    <button class="btn btn-solid" style="margin-top:14px" data-act="add-files">${ICON.plus} Add music from this device</button>
-    <div class="empty">Files you add play in full with synced lyrics when LRCLIB has them. Name files “Artist - Title.mp3” for the best lyrics match.</div>`;
+`;
+}
+/* "On this phone": your own files as albums, artists, songs, lectures and Quran */
+const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const byOrder = (a, b) => (a.track || 999) - (b.track || 999) || coll.compare(a.title, b.title);
+function fileGroups(kind) {
+  const F = state.files.filter((f) => kind === 'albums' || kind === 'artists' || kind === 'songs' ? f.cat === 'music' : kind === 'talks' ? f.cat === 'talk' : f.cat === 'quran');
+  const map = new Map();
+  const add = (key, name, sub, f) => { if (!map.has(key)) map.set(key, { key, name, sub, items: [], art: '' }); const g = map.get(key); g.items.push(f); if (!g.art && f.art) g.art = f.art; };
+  F.forEach((f) => {
+    const artist = f.artist || 'Unknown artist';
+    if (kind === 'albums') add('al:' + (f.album || 'Singles · ' + artist).toLowerCase() + '|' + (f.album ? '' : artist.toLowerCase()), f.album || 'Singles', artist, f);
+    else if (kind === 'artists' || kind === 'quran') add('ar:' + artist.toLowerCase(), artist, '', f);
+    else if (kind === 'talks') add('sp:' + artist.toLowerCase(), f.artist || 'Unknown speaker', '', f);
+  });
+  return [...map.values()].map((g) => ({ ...g, items: g.items.sort(kind === 'talks' ? (a, b) => coll.compare(a.album || '', b.album || '') || byOrder(a, b) : byOrder) })).sort((a, b) => coll.compare(a.name, b.name));
+}
+function groupCover(g, round = false) {
+  if (g.art) return `<img class="${round ? 'fg-round' : 'fg-cover'}" src="${esc(g.art)}" alt="" loading="lazy">`;
+  const hue = [...g.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  return `<span class="${round ? 'fg-round' : 'fg-cover'} fg-ph" style="background:linear-gradient(135deg,hsl(${hue} 45% 32%),hsl(${(hue + 50) % 360} 55% 22%))">${esc(g.name.trim().charAt(0).toUpperCase() || '♪')}</span>`;
+}
+function myFilesBlock() {
+  const counts = { albums: state.files.filter((f) => f.cat === 'music').length, talks: state.files.filter((f) => f.cat === 'talk').length, quran: state.files.filter((f) => f.cat === 'quran').length };
+  const tabs = [['albums', 'Albums', counts.albums], ['artists', 'Artists', counts.albums], ['songs', 'Songs', counts.albums], ['talks', 'Lectures & podcasts', counts.talks], ['quran', 'Quran', counts.quran]].filter((x) => x[2] || x[0] === 'albums');
+  if (!tabs.some((x) => x[0] === state.fileTab)) state.fileTab = counts.albums ? 'albums' : counts.talks ? 'talks' : counts.quran ? 'quran' : 'albums';
+  const t = state.fileTab;
+  let body = '';
+  if (!state.files.length) {
+    lists.files = [DEMO];
+    body = `<div class="list">${itemRow(DEMO, 'files', 0)}</div><div class="empty">Add songs, lectures or Quran recitations from your phone. Pulse Stream reads their names, albums and pictures and sorts them for you.</div>`;
+  } else if (t === 'songs') {
+    lists.files = state.files.filter((f) => f.cat === 'music').sort((a, b) => coll.compare(a.artist, b.artist) || coll.compare(a.album, b.album) || byOrder(a, b));
+    body = `<div class="list">${lists.files.map((f, i) => itemRow(f, 'files', i)).join('')}</div>`;
+  } else {
+    const G = fileGroups(t); lists.fileGroups = G;
+    const round = t === 'artists' || t === 'talks' || t === 'quran';
+    body = G.length ? `<div class="fg-grid">${G.map((g, i) => `<button class="fg-tile" data-act="fg-open" data-i="${i}">${groupCover(g, round)}<b>${esc(g.name)}</b><small>${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}</small></button>`).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
+  }
+  return `<div class="sec-head"><h2 class="eyebrow">On this phone · ${state.files.length}</h2><button class="more" data-act="add-files">${ICON.plus} Add files</button></div>
+    ${scanning ? `<div class="scan-note" id="scanNote">Sorting your files… ${scanning.done}/${scanning.total}</div>` : ''}
+    ${state.files.length ? `<div class="chips fg-chips">${tabs.map(([k, l, n]) => `<button class="chip ${t === k ? 'active' : ''}" data-act="fg-tab" data-tab="${k}">${l}${k === 'albums' || k === 'artists' || k === 'songs' ? '' : ' · ' + n}</button>`).join('')}</div>` : ''}
+    ${body}`;
+}
+function renderFileGroup() {
+  const fg = state.fileGroup;
+  const G = fileGroups(fg.tab), g = G.find((x) => x.key === fg.key);
+  if (!g) { state.fileGroup = null; return renderLibrary(); }
+  const talk = fg.tab === 'talks';
+  lists.fgItems = g.items;
+  let rows = '';
+  if (talk || fg.tab === 'artists') {   // sections by series / album
+    const by = new Map(); g.items.forEach((f, i) => { const k = f.album || (talk ? 'Talks' : 'Singles'); if (!by.has(k)) by.set(k, []); by.get(k).push([f, i]); });
+    rows = [...by.entries()].map(([name, xs]) => `${by.size > 1 || talk ? section(esc(name) + ' · ' + xs.length) : ''}<div class="list numbered">${xs.map(([f, i]) => itemRow(f, 'fgItems', i, { extra: fileMenuBtn(i) })).join('')}</div>`).join('');
+  } else rows = `<div class="list numbered">${g.items.map((f, i) => itemRow(f, 'fgItems', i, { extra: fileMenuBtn(i) })).join('')}</div>`;
+  const total = g.items.reduce((a, f) => a + (f.duration || 0), 0);
+  main.innerHTML = `<div class="header"><button class="round" data-act="fg-back" aria-label="Back">${ICON.back}</button><span></span><span style="width:44px"></span></div>
+    <div class="album-head">${groupCover(g, fg.tab !== 'albums').replace(/class="(fg-cover|fg-round)/, 'class="$1 big')}
+      <h1 class="album-title">${esc(g.name)}</h1>
+      <div class="album-sub">${fg.tab === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${talk ? 'talk' : fg.tab === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}${total >= 60 ? ' · ' + (total >= 3600 ? Math.floor(total / 3600) + ' h ' : '') + Math.round((total % 3600) / 60) + ' min' : ''}</div>
+      <div class="album-actions"><button class="circle-btn" data-act="fg-shuffle" aria-label="Shuffle">${ICON.shuffle}</button>
+        <button class="pill-play" data-act="fg-play">${ICON.play} Play</button><span class="circle-btn ghost"></span></div></div>
+    ${rows}`;
+}
+const fileMenuBtn = (i) => `<button class="icon-btn" data-act="file-menu" data-i="${i}" aria-label="More">${ICON.more}</button>`;
+function fileMenu(f) {
+  state.pendingFile = f;
+  openSheet(f.title, `<form id="fileForm">
+    <label class="field-label">Title<input class="field" name="title" value="${esc(f.title)}" maxlength="200"></label>
+    <label class="field-label">${f.cat === 'music' ? 'Artist' : f.cat === 'quran' ? 'Reciter' : 'Speaker'}<input class="field" name="artist" value="${esc(f.artist)}" maxlength="120"></label>
+    <label class="field-label">${f.cat === 'music' ? 'Album' : 'Series'}<input class="field" name="album" value="${esc(f.album)}" maxlength="160"></label>
+    <label class="field-label">Number in ${f.cat === 'music' ? 'album' : 'series'}<input class="field" name="track" type="number" min="0" max="999" value="${f.track || ''}"></label>
+    <label class="field-label">Put it in<select class="field" name="cat"><option value="music" ${f.cat === 'music' ? 'selected' : ''}>Music</option><option value="talk" ${f.cat === 'talk' ? 'selected' : ''}>Lectures & podcasts</option><option value="quran" ${f.cat === 'quran' ? 'selected' : ''}>Quran</option></select></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn btn-solid" type="submit">Save</button><button class="btn" type="button" data-act="file-rescan">${ICON.sparkle} Recognise again</button><button class="btn danger-btn" type="button" data-act="file-remove" data-id="${esc(f.id)}">${ICON.trash} Remove</button></div></form>`);
+  $('#fileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = new FormData(e.target);
+    const rec = await DB.get(f.id).catch(() => null); if (!rec) { closeSheet(); return; }
+    const upd = { ...rec, title: String(d.get('title') || rec.title).trim(), artist: String(d.get('artist') || '').trim(), album: String(d.get('album') || '').trim(), track: +d.get('track') || 0, cat: d.get('cat'), catManual: true, edited: true, scanned: SCAN_V };
+    await DB.put(upd);
+    const i = state.files.findIndex((x) => x.id === f.id); if (i >= 0) state.files[i] = { ...fileTrack(upd), src: state.files[i].src };
+    closeSheet(); toast('Saved');
+    if (state.fileGroup) { if (upd.cat !== state.fileGroup.tab && !(upd.cat === 'music' && ['albums', 'artists'].includes(state.fileGroup.tab))) state.fileGroup = null; else state.fileGroup.key = state.fileGroup.key; }
+    renderLibrary();
+  });
 }
 
 function renderNow() {
@@ -2854,6 +3032,12 @@ document.addEventListener('click', (e) => {
     case 'goto': go(el.dataset.view); break;
     case 'demo': setQueue([DEMO], 0); break;
     case 'add-files': $('#fileInput').click(); break;
+    case 'fg-tab': state.fileTab = el.dataset.tab; renderLibrary(); break;
+    case 'fg-open': { const g = lists.fileGroups?.[i]; if (g) { state.fileGroup = { tab: state.fileTab, key: g.key }; renderLibrary(); window.scrollTo?.(0, 0); main.scrollTop = 0; } break; }
+    case 'fg-back': state.fileGroup = null; renderLibrary(); break;
+    case 'fg-play': case 'fg-shuffle': { const xs = lists.fgItems || []; if (xs.length) { state.context = 'On this phone'; setQueue(act === 'fg-shuffle' ? seededShuffle(xs, String(Date.now())) : xs, 0); } break; }
+    case 'file-menu': { const f = lists.fgItems?.[i]; if (f) fileMenu(f); break; }
+    case 'file-rescan': { const f = state.pendingFile; closeSheet(); if (f) DB.get(f.id).then((rec) => rec && DB.put({ ...rec, scanned: 0, edited: false, catManual: false })).then(() => recognizeFiles([f.id])); break; }
     case 'genre': {
       const g = GENRES.find((x) => x.key === el.dataset.key);
       const L = lists['g-' + g.key];
@@ -3092,6 +3276,7 @@ document.addEventListener('click', (e) => {
       if (!confirmInline(el, 'Tap again to remove all saved music')) break;
       DB.clear().catch(() => {}); state.files.forEach((f) => URL.revokeObjectURL(f.src)); state.files = []; toast('Saved music removed'); renderSettings(); break;
     case 'file-remove': {
+      closeSheet();
       const id = el.dataset.id;
       DB.del(id).catch(() => {});
       state.files = state.files.filter((f) => f.id !== id);
@@ -3154,8 +3339,9 @@ $('#fileInput').addEventListener('change', (e) => {
   if (!added.length) return;
   state.files.push(...added);
   const blobs = picked;
-  added.forEach((t, n) => DB.put({ id: t.id, title: t.title, artist: t.artist, blob: blobs[n], added: Date.now() + n }).catch(() => toast('Couldn’t save to this device. It will play for this visit only.')));
-  toast(`Added ${added.length} file${added.length > 1 ? 's' : ''}`);
+  Promise.all(added.map((t, n) => DB.put({ id: t.id, title: t.title, artist: t.artist, blob: blobs[n], fileName: blobs[n].name, added: Date.now() + n }))).then(
+    () => recognizeFiles(added.map((t) => t.id)), () => toast('Couldn’t save to this device. It will play for this visit only.'));
+  toast(`Added ${added.length} file${added.length > 1 ? 's' : ''} · sorting them…`);
   state.libTab = 'files';
   if (state.view === 'library') renderLibrary(); else go('library');
 });

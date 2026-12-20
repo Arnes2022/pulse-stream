@@ -196,7 +196,7 @@ const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--re
 
 /* ---------- state ---------- */
 const state = {
-  view: 'home', libQuery: '', fileTab: 'albums', fileGroup: null, podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
+  view: 'home', libQuery: '', fileTab: 'albums', fileGroup: null, dlGroup: null, podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
   radioCat: 0, radioQuery: '', favTab: 'songs', searchQuery: '',
   history: load('history', []), playlists: load('playlists', []), openPlaylist: null, sleep: null,
   follows: load('follows', []), latest: load('latest', {}), stations: load('stations', []),
@@ -2040,6 +2040,7 @@ const plTile = (pl) => `<button class="tile pl-tile" data-act="pl-open" data-id=
 function renderLibrary() {
   if (state.openPlaylist) return renderPlaylist();
   if (state.fileGroup) return renderFileGroup();
+  if (state.dlGroup) { const dls0 = [...state.downloads.values()]; lists.downloads = dls0.map((d) => d.track); downloadShowsBlock(); return renderDownloadGroup(); }
   const prog = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at);
   lists.progress = prog.map(([, p]) => p.track);
   const dls = [...state.downloads.values()].sort((a, b) => (b.added || 0) - (a.added || 0));
@@ -2060,7 +2061,7 @@ function renderLibrary() {
     ${state.history.length ? `${section('Recently played')}<div class="list">${(lists.history = state.history).slice(0, 8).map((t, i) => t.kind === 'radio' ? stationRow(t, 'history', i) : itemRow(t, 'history', i)).join('')}</div>` : ''}
     ${prog.length ? `${section('Continue listening')}<div class="list">${prog.slice(0, 10).map(([id, p], i) => itemRow({ ...p.track, title: p.track.title }, 'progress', i, { extra: `<span class="left">${fmt(p.d - p.t)} left</span>` })).join('')}</div>` : ''}
     ${section(`Downloaded episodes${dls.length ? ' · ' + mb(total) : ''}`)}
-    ${dls.length ? `<div class="list">${lists.downloads.map((t, i) => itemRow(t, 'downloads', i, { extra: `<button class="icon-btn" data-act="dl-remove" data-id="${esc(t.id)}" aria-label="Delete download">${ICON.trash}</button>` })).join('')}</div>`
+    ${dls.length ? downloadShowsBlock()
       : '<div class="empty">Tap the download arrow next to any episode to keep it on this device for listening without internet.</div>'}
 `;
 }
@@ -2105,6 +2106,24 @@ function myFilesBlock() {
     ${scanning ? `<div class="scan-note" id="scanNote">Sorting your files… ${scanning.done}/${scanning.total}</div>` : ''}
     ${state.files.length ? `<div class="chips fg-chips">${tabs.map(([k, l, n]) => `<button class="chip ${t === k ? 'active' : ''}" data-act="fg-tab" data-tab="${k}">${l}${k === 'albums' || k === 'artists' || k === 'songs' ? '' : ' · ' + n}</button>`).join('')}</div>` : ''}
     ${body}`;
+}
+// Downloaded episodes, sorted into one tile per show.
+function downloadShowsBlock() {
+  const map = new Map();
+  lists.downloads.forEach((t) => { const k = (t.show?.id || t.artist || 'Other').toString(); if (!map.has(k)) map.set(k, { key: k, name: t.show?.title || t.artist || 'Other', art: t.show?.art || t.art || '', items: [] }); map.get(k).items.push(t); });
+  const G = [...map.values()].map((g) => ({ ...g, items: g.items.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)) })).sort((a, b) => coll.compare(a.name, b.name));
+  lists.dlGroups = G;
+  return `<div class="fg-grid">${G.map((g, i) => `<button class="fg-tile" data-act="dlg-open" data-i="${i}">${groupCover(g)}<b>${esc(g.name)}</b><small>${g.items.length} episode${g.items.length === 1 ? '' : 's'} · ${mb(g.items.reduce((a, t) => a + (state.downloads.get(t.id)?.size || 0), 0))}</small></button>`).join('')}</div>`;
+}
+function renderDownloadGroup() {
+  const g = (lists.dlGroups || []).find((x) => x.key === state.dlGroup) ;
+  if (!g) { state.dlGroup = null; return renderLibrary(); }
+  lists.fgItems = g.items;
+  main.innerHTML = `<div class="header"><button class="round" data-act="dlg-back" aria-label="Back">${ICON.back}</button><span></span><span style="width:44px"></span></div>
+    <div class="album-head">${groupCover(g).replace('class="fg-cover', 'class="fg-cover big')}<h1 class="album-title">${esc(g.name)}</h1>
+      <div class="album-sub">${g.items.length} downloaded episode${g.items.length === 1 ? '' : 's'} · plays without internet</div>
+      <div class="album-actions"><span class="circle-btn ghost"></span><button class="pill-play" data-act="fg-play">${ICON.play} Play newest</button><span class="circle-btn ghost"></span></div></div>
+    <div class="list">${g.items.map((t, i) => itemRow(t, 'fgItems', i, { extra: `<button class="icon-btn" data-act="dl-remove" data-id="${esc(t.id)}" aria-label="Delete download">${ICON.trash}</button>` })).join('')}</div>`;
 }
 function renderFileGroup() {
   const fg = state.fileGroup;
@@ -3035,6 +3054,8 @@ document.addEventListener('click', (e) => {
     case 'fg-tab': state.fileTab = el.dataset.tab; renderLibrary(); break;
     case 'fg-open': { const g = lists.fileGroups?.[i]; if (g) { state.fileGroup = { tab: state.fileTab, key: g.key }; renderLibrary(); window.scrollTo?.(0, 0); main.scrollTop = 0; } break; }
     case 'fg-back': state.fileGroup = null; renderLibrary(); break;
+    case 'dlg-open': { const g = lists.dlGroups?.[i]; if (g) { state.dlGroup = g.key; renderLibrary(); } break; }
+    case 'dlg-back': state.dlGroup = null; renderLibrary(); break;
     case 'fg-play': case 'fg-shuffle': { const xs = lists.fgItems || []; if (xs.length) { state.context = 'On this phone'; setQueue(act === 'fg-shuffle' ? seededShuffle(xs, String(Date.now())) : xs, 0); } break; }
     case 'file-menu': { const f = lists.fgItems?.[i]; if (f) fileMenu(f); break; }
     case 'file-rescan': { const f = state.pendingFile; closeSheet(); if (f) DB.get(f.id).then((rec) => rec && DB.put({ ...rec, scanned: 0, edited: false, catManual: false })).then(() => recognizeFiles([f.id])); break; }
@@ -3346,6 +3367,9 @@ $('#fileInput').addEventListener('change', (e) => {
   if (state.view === 'library') renderLibrary(); else go('library');
 });
 
+// Arrived from "Share → Pulse Stream"
+{ const shared = new URLSearchParams(location.search).get('shared');
+  if (shared !== null) { history.replaceState(null, '', location.pathname.replace(/index\.html$/, '') + location.hash); setTimeout(() => toast(+shared ? `Added ${shared} shared file${+shared === 1 ? '' : 's'} · sorting them…` : 'No audio files in what was shared'), 800); } }
 /* ---------- start ---------- */
 $('#brand').textContent = APP_NAME.toUpperCase();
 readHash();

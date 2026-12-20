@@ -157,6 +157,10 @@ const POD_CATS = [
     keep: (s) => /quran|qur'an|koran|tafsir|tafseer|tilawa|recit|surah|القرآن|قرآن|تفسير|تلاوة/i.test(s.title + ' ' + s.author) },
   { label: 'Ethiopian & Amharic', terms: ['amharic', 'amharic podcast', 'ethiopia', 'ethiopian', 'ethiopian podcast', 'habesha', 'addis ababa', 'አማርኛ', 'ኢትዮጵያ', 'afaan oromoo', 'oromo', 'tigrinya', 'eritrea', 'ethiopian news', 'amharic islam'],
     keep: (s) => /amharic|ethiopia|ethiopian|habesha|addis|oromo|oromia|afaan|tigrinya|tigray|eritrea|ኢትዮጵያ/i.test(s.title + ' ' + s.author) || GEEZ.test(s.title + ' ' + s.author) },
+  // Speakers featured on kalamullah.com (Anwar al-Awlaki, Ahmad Jibril and Tarek Mehanna left out on purpose).
+  { label: 'Kalamullah speakers',
+    terms: ['Ali Hammuda', 'Yasmin Mogahed', 'Omar Suleiman', 'Nouman Ali Khan', 'Ali Albarghouthi', 'Zahir Mahmood', 'Muhammad Alshareef', 'Abdul Basit Ahmad', 'Mufti Menk', 'Yasir Qadhi', 'Heroes of Islam', 'Mad Mamluks', 'Daniel Haqiqatjou', 'Muhammad al-Jibaly'],
+    keep: (s) => /hammuda|mogahed|omar suleiman|nouman|albarghouthi|zahir mahmood|al-?shareef|alshareef|abdul basit|menk|yasir qadh?i|heroes of islam|mad mamluks|haqiqatjou|jibaly/i.test(s.title + ' ' + s.author) && !/awlaki|jibril|mehanna/i.test(s.title + ' ' + s.author) },
   { label: 'Orthodox & Christian', picks: [1724747291, 1785533011, 1512157344, 1478895835, 1050832450, 1440833267, 1539568321, 580032221, 1495085996, 1457400599, 1436331739],
     terms: ['ethiopian orthodox', 'tewahedo', 'orthodox christian', 'coptic orthodox', 'bible study', 'daily bible', 'christian podcast', 'sermon'],
     keep: (s) => /tewahedo|orthodox|bible|christian|church|gospel|scripture|sermon|ኦርቶዶክስ/i.test(s.title + ' ' + s.author) && /christian|religion|spirituality/i.test(s.genres.join(' ')) },
@@ -168,7 +172,7 @@ const POD_CATS = [
   { label: 'Stories', term: 'stories' }, { label: 'Music', term: 'music podcast' },
 ];
 // Order of the chips: the four main collections first.
-{ const first = ['Islamic', 'Ethiopian & Amharic', 'Orthodox & Christian', 'International', 'Business & Education'];
+{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'Orthodox & Christian', 'International', 'Business & Education'];
   const rank = (c) => (first.includes(c.label) ? first.indexOf(c.label) : 99);
   POD_CATS.sort((x, y) => rank(x) - rank(y)); }
 ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));

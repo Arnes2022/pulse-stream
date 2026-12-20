@@ -755,3 +755,15 @@ input[type=range]::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 4p
 .pw-wrap .field { padding-right: 48px; }
 .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); margin-top: 3px; width: 42px; height: 42px; display: grid; place-items: center; color: var(--dim); }
 .pw-eye.on { color: var(--like); }
+/* Manager page */
+.mgr-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 14px; }
+.mgr-card { background: var(--panel); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; }
+.mgr-card b { font-size: 22px; font-weight: 800; color: var(--gold-soft); }
+.mgr-card span { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.mgr-note { grid-column: 1 / -1; font-size: 12px; color: var(--dim); }
+.mgr-row.blocked { opacity: .55; }
+.mgr-tag { font-style: normal; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 5px; margin-left: 4px; vertical-align: 2px; }
+.mgr-tag.gold { background: rgba(227,194,107,.18); color: var(--gold-soft); }
+.mgr-tag.red { background: rgba(242,109,109,.18); color: #F26D6D; }
+.temp-pw { font: 700 24px ui-monospace, Menlo, monospace; letter-spacing: 3px; background: var(--chip); padding: 14px; border-radius: 12px; text-align: center; margin: 10px 0 14px; user-select: all; }
+@media (max-width: 420px) { .mgr-stats { grid-template-columns: repeat(2, 1fr); } }

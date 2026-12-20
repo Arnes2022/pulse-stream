@@ -39,7 +39,8 @@ function cors(origin) {
 }
 const json = (data, status, origin) => new Response(JSON.stringify(data), { status, headers: { ...cors(origin), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 
-const privateUser = (u) => u && ({ ...publicUser(u), email: u.email || '' });
+const privateUser = (u, env) => u && ({ ...publicUser(u), email: u.email || '', isAdmin: !!env && isAdmin(env, u) });
+const isAdmin = (env, u) => !!u && String(env.ADMIN_USERS || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(u.username);
 const publicUser = (u) => u && ({ username: u.username, name: u.name, bio: u.bio || '', color: u.color, public: !!u.public, created: u.created });
 
 let schemaReady = false;
@@ -47,6 +48,7 @@ async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
   try { await db.prepare('ALTER TABLE users ADD COLUMN email TEXT').run(); } catch { /* already there */ }
+  try { await db.prepare('ALTER TABLE users ADD COLUMN blocked INTEGER DEFAULT 0').run(); } catch { /* already there */ }
   await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email)').run();
   schemaReady = true;
 }
@@ -80,7 +82,7 @@ async function me(req, db) {
   const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
   if (!/^[0-9a-f]{64}$/.test(token)) return null;
   const th = await sha256(token);
-  const row = await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?').bind(th).first();
+  const row = await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND IFNULL(u.blocked, 0) = 0').bind(th).first();
   if (row) db.prepare('UPDATE sessions SET last = ? WHERE token_hash = ?').bind(NOW(), th).run();
   return row ? { ...row, token_hash: th } : null;
 }
@@ -210,7 +212,7 @@ async function handle(req, env) {
     await fail(db, 'signup:' + ip);   // counts sign-ups per address for the limit above
     const id = r.meta.last_row_id;
     const user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
-    return ok({ token: await newSession(db, id), user: privateUser(user) });
+    return ok({ token: await newSession(db, id), user: privateUser(user, env) });
   }
   if (path === '/config' && req.method === 'GET') return ok({ emailReset: canEmail(env) });
   if (path === '/login' && req.method === 'POST') {
@@ -218,7 +220,8 @@ async function handle(req, env) {
     if (await tooMany(db, 'login:' + username, 8, 900000) || await tooMany(db, 'loginip:' + ip, 30, 900000)) return E('Too many tries. Wait 15 minutes and try again.', 429);
     const u = await db.prepare(username.includes('@') ? 'SELECT * FROM users WHERE email = ?' : 'SELECT * FROM users WHERE username = ?').bind(username).first();
     if (!u || !same(await pbkdf2(pw, u.pw_salt), u.pw_hash)) { await fail(db, 'login:' + username); await fail(db, 'loginip:' + ip); return E('Wrong username, email or password.', 401); }
-    return ok({ token: await newSession(db, u.id), user: privateUser(u) });
+    if (u.blocked) return E('This account has been blocked. Contact Pulse Stream for help.', 403);
+    return ok({ token: await newSession(db, u.id), user: privateUser(u, env) });
   }
   // ---- forgotten password: a 6-digit code and a link by email ----
   if (path === '/forgot' && req.method === 'POST') {
@@ -258,7 +261,7 @@ async function handle(req, env) {
     const salt = rand(16), hash = await pbkdf2(pw, salt);
     await db.batch([db.prepare('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?').bind(hash, salt, row.user_id), db.prepare('DELETE FROM resets WHERE user_id = ?').bind(row.user_id), db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(row.user_id)]);
     const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(row.user_id).first();
-    return ok({ token: await newSession(db, u.id), user: privateUser(u) });
+    return ok({ token: await newSession(db, u.id), user: privateUser(u, env) });
   }
 
   const user = await me(req, db);
@@ -268,12 +271,12 @@ async function handle(req, env) {
 
   if (path === '/me') {
     if (!user) return need();
-    if (req.method === 'GET') return ok({ user: privateUser(user), ...(await counts(db, user.id)), likes: await blob(db, 'likes', user.id), artists: await blob(db, 'artists', user.id) });
+    if (req.method === 'GET') return ok({ user: privateUser(user, env), ...(await counts(db, user.id)), likes: await blob(db, 'likes', user.id), artists: await blob(db, 'artists', user.id) });
     if (req.method === 'PATCH') {
       const name = body.name != null ? clean(body.name, 40) : user.name, bio = body.bio != null ? clean(body.bio, 160) : user.bio;
       const color = COLORS.includes(body.color) ? body.color : user.color, pub = body.public != null ? (body.public ? 1 : 0) : user.public;
       await db.prepare('UPDATE users SET name = ?, bio = ?, color = ?, public = ? WHERE id = ?').bind(name || user.username, bio, color, pub, user.id).run();
-      return ok({ user: privateUser({ ...user, name: name || user.username, bio, color, public: pub }) });
+      return ok({ user: privateUser({ ...user, name: name || user.username, bio, color, public: pub }, env) });
     }
     if (req.method === 'DELETE') {
       await db.prepare('DELETE FROM resets WHERE user_id = ?').bind(user.id).run();
@@ -290,7 +293,7 @@ async function handle(req, env) {
     if (email && !EMAIL_RE.test(email)) return E('That email doesn’t look right.');
     if (email && await db.prepare('SELECT 1 FROM users WHERE email = ? AND id != ?').bind(email, user.id).first()) return E('That email is used by another account.', 409);
     await db.prepare('UPDATE users SET email = ? WHERE id = ?').bind(email, user.id).run();
-    return ok({ user: privateUser({ ...user, email }) });
+    return ok({ user: privateUser({ ...user, email }, env) });
   }
   if ((path === '/me/likes' || path === '/me/artists') && req.method === 'PUT') {
     if (!user) return need();
@@ -320,18 +323,86 @@ async function handle(req, env) {
     const q = clean(url.searchParams.get('q'), 40).toLowerCase().replace(/^@/, '');
     if (!q) return ok({ users: [] });
     const like = '%' + q.replace(/[%_]/g, '') + '%';
-    const rows = (await db.prepare('SELECT * FROM users WHERE username LIKE ? OR lower(name) LIKE ? ORDER BY (username = ?) DESC, created DESC LIMIT 30').bind(like, like, q).all()).results;
+    const rows = (await db.prepare('SELECT * FROM users WHERE (username LIKE ? OR lower(name) LIKE ?) AND IFNULL(blocked, 0) = 0 ORDER BY (username = ?) DESC, created DESC LIMIT 30').bind(like, like, q).all()).results;
     return ok({ users: rows.map(publicUser) });
   }
   if (path === '/people' && req.method === 'GET') {   // newest people, to find someone to follow
-    const rows = (await db.prepare('SELECT * FROM users ORDER BY created DESC LIMIT 30').all()).results;
+    const rows = (await db.prepare('SELECT * FROM users WHERE IFNULL(blocked, 0) = 0 ORDER BY created DESC LIMIT 30').all()).results;
     return ok({ users: rows.map(publicUser) });
+  }
+
+  // ---- Manager (owner) tools: only usernames listed in ADMIN_USERS ----
+  if (path.startsWith('/admin')) {
+    if (!user || !isAdmin(env, user)) return E('Only the Pulse Stream manager can open this.', 403);
+    if (path === '/admin/stats' && req.method === 'GET') {
+      const week = NOW() - 7 * 86400000, month = NOW() - 30 * 86400000;
+      const q = (sql, ...b) => db.prepare(sql).bind(...b);
+      const r = await db.batch([q('SELECT COUNT(*) AS n FROM users'), q('SELECT COUNT(*) AS n FROM users WHERE created > ?', week), q('SELECT COUNT(DISTINCT user_id) AS n FROM sessions WHERE last > ?', month),
+        q('SELECT COUNT(*) AS n FROM follows'), q("SELECT COUNT(*) AS n FROM activity WHERE type = 'like'"), q('SELECT COUNT(*) AS n FROM shorts'), q('SELECT IFNULL(SUM(hits), 0) AS n FROM shorts'),
+        q('SELECT COUNT(*) AS n FROM users WHERE IFNULL(blocked, 0) = 1'), q("SELECT COUNT(*) AS n FROM users WHERE email IS NULL OR email = ''")]);
+      const n = r.map((x) => x.results[0].n);
+      return ok({ users: n[0], newThisWeek: n[1], activeThisMonth: n[2], follows: n[3], likes: n[4], shareLinks: n[5], shareOpens: n[6], blocked: n[7], noEmail: n[8], emailReset: canEmail(env) });
+    }
+    if (path === '/admin/users' && req.method === 'GET') {
+      const qs = clean(url.searchParams.get('q'), 60).toLowerCase(), off = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+      const like = '%' + qs.replace(/[%_]/g, '') + '%';
+      const rows = (await db.prepare(`SELECT u.id, u.username, u.name, u.email, u.created, IFNULL(u.blocked, 0) AS blocked, u.public,
+          (SELECT COUNT(*) FROM follows WHERE followee = u.id) AS followers, (SELECT COUNT(*) FROM follows WHERE follower = u.id) AS following,
+          (SELECT MAX(last) FROM sessions WHERE user_id = u.id) AS lastSeen, (SELECT COUNT(*) FROM sessions WHERE user_id = u.id) AS devices
+        FROM users u WHERE ? = '' OR u.username LIKE ? OR lower(u.name) LIKE ? OR lower(IFNULL(u.email, '')) LIKE ? ORDER BY u.created DESC LIMIT 50 OFFSET ?`).bind(qs, like, like, like, off).all()).results;
+      return ok({ users: rows.map((r) => ({ ...r, id: undefined, admin: isAdmin(env, r) })) });
+    }
+    if (path === '/admin/export' && req.method === 'GET') {   // backup of accounts (no passwords) for the manager's own computer
+      const rows = (await db.prepare(`SELECT u.username, u.name, u.email, u.bio, u.public, IFNULL(u.blocked, 0) AS blocked, u.created,
+          (SELECT COUNT(*) FROM follows WHERE followee = u.id) AS followers, (SELECT COUNT(*) FROM follows WHERE follower = u.id) AS following,
+          (SELECT MAX(last) FROM sessions WHERE user_id = u.id) AS lastSeen FROM users u ORDER BY u.created`).all()).results;
+      const follows = (await db.prepare('SELECT a.username AS follower, b.username AS follows, f.created FROM follows f JOIN users a ON a.id = f.follower JOIN users b ON b.id = f.followee ORDER BY f.created').all()).results;
+      return ok({ exported: NOW(), users: rows, follows });
+    }
+    const am = path.match(/^\/admin\/users\/([a-z0-9_.]{3,20})(?:\/(reset-email|temp-password|signout|block))?$/);
+    if (am) {
+      const t = await db.prepare('SELECT * FROM users WHERE username = ?').bind(am[1]).first();
+      if (!t) return E('No such person.', 404);
+      const selfOrAdmin = isAdmin(env, t);
+      if (am[2] === 'signout' && req.method === 'POST') { await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(t.id).run(); return ok({ ok: true }); }
+      if (am[2] === 'block' && req.method === 'POST') {
+        if (selfOrAdmin) return E('Managers can’t be blocked.');
+        const on = body.blocked ? 1 : 0;
+        await db.prepare('UPDATE users SET blocked = ? WHERE id = ?').bind(on, t.id).run();
+        if (on) await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(t.id).run();
+        return ok({ ok: true, blocked: !!on });
+      }
+      if (am[2] === 'temp-password' && req.method === 'POST') {
+        const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+        const temp = [...crypto.getRandomValues(new Uint8Array(10))].map((b) => chars[b % chars.length]).join('');
+        const salt = rand(16), hash = await pbkdf2(temp, salt);
+        await db.batch([db.prepare('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?').bind(hash, salt, t.id), db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(t.id)]);
+        return ok({ password: temp });
+      }
+      if (am[2] === 'reset-email' && req.method === 'POST') {
+        if (!canEmail(env)) return E('Email reset isn’t switched on yet.', 503);
+        if (!t.email) return E('This person has no email on their account.');
+        const token = rand(24), code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+        await db.prepare('DELETE FROM resets WHERE user_id = ?').bind(t.id).run();
+        await db.prepare('INSERT INTO resets (token_hash, user_id, code_hash, expires) VALUES (?, ?, ?, ?)').bind(await sha256(token), t.id, await sha256(t.id + ':' + code), NOW() + 1800000).run();
+        const m2 = resetEmail(t.name, code, 'https://pulse.dailynoor.org/#reset/' + token);
+        try { await sendEmail(env, t.email, 'Your Pulse Stream reset code: ' + code, m2.text, m2.html); } catch { return E('Couldn’t send the email.', 502); }
+        return ok({ ok: true, to: t.email });
+      }
+      if (!am[2] && req.method === 'DELETE') {
+        if (selfOrAdmin) return E('Managers can’t be deleted here.');
+        await db.batch(['DELETE FROM resets WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
+          .map((q) => { const st = db.prepare(q); return q.includes('OR') ? st.bind(t.id, t.id) : st.bind(t.id); }));
+        return ok({ ok: true });
+      }
+    }
+    return E('Not found', 404);
   }
 
   const m = path.match(/^\/users\/([a-z0-9_.]{3,20})(?:\/(followers|following|follow))?$/);
   if (m) {
     const target = await db.prepare('SELECT * FROM users WHERE username = ?').bind(m[1]).first();
-    if (!target) return E('No such person.', 404);
+    if (!target || (target.blocked && !isAdmin(env, user))) return E('No such person.', 404);
     const self = user && user.id === target.id;
     if (!m[2] && req.method === 'GET') {
       const visible = self || target.public;

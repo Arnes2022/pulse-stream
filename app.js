@@ -29,6 +29,7 @@ const ICON = {
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
   heartFill: '<svg viewBox="0 0 24 24" class="hf"><path fill="currentColor" d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
   eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
@@ -1198,7 +1199,7 @@ function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
-const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user'];
+const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user', 'manager'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -1235,7 +1236,7 @@ function render() {
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
   document.body.classList.remove('lyrics-open');
-  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser })[v]();
+  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser, manager: renderManager })[v]();
 }
 
 const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
@@ -2349,6 +2350,7 @@ async function renderAccount() {
     <div class="artist-tabs" role="tablist">${[['feed', 'Activity'], ['people', 'Find people'], ['privacy', 'Account']].map(([k, l]) => `<button role="tab" aria-selected="${state.accTab === k}" class="${state.accTab === k ? 'on' : ''}" data-act="acc-tab" data-tab="${k}">${l}</button>`).join('')}</div>
     <div id="accBody" style="padding-top:8px">${skeletonList(4)}</div>`;
   api('/me').then((d) => { state.me = d.user; save('me', d.user); const c = $('#myCounts'); if (c) c.innerHTML = `<button data-act="user-list" data-u="${esc(me.username)}" data-kind="followers"><b>${d.followers}</b> follower${d.followers === 1 ? '' : 's'}</button><button data-act="user-list" data-u="${esc(me.username)}" data-kind="following"><b>${d.following}</b> following</button>`; }).catch(() => {});
+  if (me.isAdmin) $('.profile-btns')?.insertAdjacentHTML('beforeend', `<button class="btn btn-gold" data-act="goto" data-view="manager">${ICON.shield} Manager</button>`);
   if (!me.email) $('.profile-btns')?.insertAdjacentHTML('afterend', `<button class="email-nudge" data-act="acc-email">${ICON.info}<span><b>Add your email</b><small>So you can reset your password if you forget it</small></span>${ICON.chev}</button>`);
   renderAccTab();
 }
@@ -2361,7 +2363,7 @@ async function renderAccTab() {
       lists.feed = d.items.map((it) => it.data);
       $('#accBody').innerHTML = d.items.length ? `<div class="feed">${d.items.map((it, i) => feedItem(it, 'feed', i)).join('')}</div>`
         : `<div class="empty">Nothing here yet. Follow people to see the songs and episodes they like and the artists they follow.</div><button class="btn btn-solid" data-act="acc-tab" data-tab="people">${ICON.user} Find people</button>`;
-    } catch (e) { $('#accBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    } catch (e) { const box = $('#accBody'); if (box) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   } else if (state.accTab === 'people') {
     body.innerHTML = `<label class="search">${ICON.search}<input id="peopleQ" type="search" placeholder="Search by name or @username" aria-label="Search people"></label><div id="peopleRes">${skeletonList(4)}</div>`;
     const run = debounce(async (q) => {
@@ -2560,6 +2562,87 @@ function editProfile() {
   });
 }
 
+/* ---------- Manager page (owner only; the server checks this too) ---------- */
+const dt = (ms) => ms ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+async function renderManager() {
+  if (!state.me?.isAdmin) { main.innerHTML = `<div class="header"><h1 class="h-wide">Manager</h1></div><div class="empty">Only the Pulse Stream manager can open this page.</div>`; return; }
+  main.innerHTML = `<div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><h1 class="h-wide">Manager</h1><button class="round" data-act="mgr-export" aria-label="Download backup">${ICON.download}</button></div>
+    <div class="mgr-stats" id="mgrStats">${skeletonList(2)}</div>
+    <label class="search">${ICON.search}<input id="mgrQ" type="search" placeholder="Search name, @username or email" aria-label="Search users"></label>
+    <div id="mgrUsers">${skeletonList(5)}</div>
+    <button class="btn" style="margin-top:14px" data-act="mgr-export">${ICON.download} Download backup to this device</button>
+    <p class="item-sub" style="white-space:normal">The backup has every account’s name, @username, email, join date and who follows whom. Passwords are never included: nobody can read them.</p>`;
+  api('/admin/stats').then((d) => {
+    const box = $('#mgrStats'); if (!box) return;
+    const card = (n, l) => `<div class="mgr-card"><b>${Number(n).toLocaleString()}</b><span>${l}</span></div>`;
+    box.innerHTML = card(d.users, 'accounts') + card(d.newThisWeek, 'new this week') + card(d.activeThisMonth, 'active this month') + card(d.follows, 'follows') + card(d.likes, 'likes shared') + card(d.shareOpens, 'share-link opens')
+      + `<div class="mgr-note">${d.emailReset ? 'Reset emails: on' : 'Reset emails: off (connect Resend)'} · ${d.noEmail} without email · ${d.blocked} blocked</div>`;
+  }).catch((e) => { const box = $('#mgrStats'); if (box) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  const run = debounce(async (q) => {
+    try {
+      const d = await api('/admin/users?q=' + encodeURIComponent(q));
+      const box = $('#mgrUsers'); if (!box) return;
+      lists.mgr = d.users;
+      box.innerHTML = d.users.length ? `<div class="list">${d.users.map((u, i) => `<button class="item mgr-row ${u.blocked ? 'blocked' : ''}" data-act="mgr-user" data-i="${i}">${avatar(u)}
+          <span class="item-text"><span class="item-title" style="display:block">${esc(u.name)} ${u.admin ? '<i class="mgr-tag gold">Manager</i>' : ''}${u.blocked ? '<i class="mgr-tag red">Blocked</i>' : ''}</span>
+          <span class="item-sub" style="display:block">@${esc(u.username)} · ${u.email ? esc(u.email) : 'no email'}</span>
+          <span class="item-sub" style="display:block">Joined ${dt(u.created)} · last seen ${u.lastSeen ? ago(u.lastSeen) : 'never'} · ${u.followers} followers</span></span>${ICON.chev}</button>`).join('')}</div>`
+        : '<div class="empty">No accounts found.</div>';
+    } catch (e) { const box = $('#mgrUsers'); if (box) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  }, 300);
+  $('#mgrQ').addEventListener('input', (e) => run(e.target.value));
+  run('');
+}
+function managerUserSheet(u) {
+  state.mgrUser = u;
+  const opt = (act, icon, label, cls = '') => `<button class="sheet-opt ${cls}" data-act="${act}">${icon}<span>${label}</span></button>`;
+  openSheet('@' + u.username, `<div class="item" style="pointer-events:none">${avatar(u)}<span class="item-text"><span class="item-title" style="display:block">${esc(u.name)}</span><span class="item-sub" style="display:block">${u.email ? esc(u.email) : 'No email'} · signed in on ${u.devices} device${u.devices === 1 ? '' : 's'}</span></span></div>
+    <div class="sheet-opts">
+      ${opt('mgr-view', ICON.user, 'View profile')}
+      ${opt('mgr-reset', ICON.info, u.email ? 'Send password reset email' : 'Send reset email (needs an email on the account)')}
+      ${opt('mgr-temp', ICON.edit, 'Set a temporary password')}
+      ${opt('mgr-signout', ICON.undo, 'Sign out of all devices')}
+      ${u.admin ? '' : opt('mgr-block', ICON.shield, u.blocked ? 'Unblock account' : 'Block account', u.blocked ? '' : 'danger')}
+      ${u.admin ? '' : opt('mgr-delete', ICON.trash, 'Delete account', 'danger')}
+    </div>`);
+}
+async function mgrAction(act) {
+  const u = state.mgrUser; if (!u) return;
+  const path = '/admin/users/' + encodeURIComponent(u.username);
+  try {
+    if (act === 'mgr-view') { closeSheet(); state.profile = { name: u.username }; location.hash = 'user/' + u.username; return; }
+    if (act === 'mgr-reset') { const d = await api(path + '/reset-email', { method: 'POST' }); closeSheet(); toast('Reset email sent to ' + d.to); return; }
+    if (act === 'mgr-signout') { await api(path + '/signout', { method: 'POST' }); closeSheet(); toast(`@${u.username} is signed out everywhere`); return; }
+    if (act === 'mgr-temp') {
+      openSheet('Temporary password', `<p class="item-sub">This replaces @${esc(u.username)}’s password and signs them out everywhere. Give them the new password privately; they can change it with “Forgot password?” later.</p><button class="btn btn-solid" data-act="mgr-temp-yes">Make a temporary password</button>`);
+      return;
+    }
+    if (act === 'mgr-temp-yes') {
+      const d = await api(path + '/temp-password', { method: 'POST' });
+      openSheet('Temporary password', `<p class="item-sub">New password for @${esc(u.username)}. It’s shown only now.</p><div class="temp-pw" id="tempPw">${esc(d.password)}</div><button class="btn btn-solid" data-act="mgr-copy">${ICON.link} Copy</button>`);
+      return;
+    }
+    if (act === 'mgr-copy') { navigator.clipboard.writeText($('#tempPw').textContent).then(() => toast('Copied'), () => {}); return; }
+    if (act === 'mgr-block') { const d = await api(path + '/block', { method: 'POST', body: { blocked: !u.blocked } }); closeSheet(); toast(d.blocked ? `@${u.username} is blocked` : `@${u.username} is unblocked`); renderManager(); return; }
+    if (act === 'mgr-delete') { openSheet('Delete account?', `<p class="item-sub">This removes @${esc(u.username)}’s profile, follows and activity. It can’t be undone.</p><button class="btn danger-btn" data-act="mgr-delete-yes">Delete @${esc(u.username)}</button>`); return; }
+    if (act === 'mgr-delete-yes') { await api(path, { method: 'DELETE' }); closeSheet(); toast('Account deleted'); renderManager(); return; }
+  } catch (e) { toast(e.message); }
+}
+async function mgrExport() {
+  try {
+    const d = await api('/admin/export');
+    const csvCell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? '"' + t.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"' : t; };
+    const head = ['username', 'name', 'email', 'bio', 'public', 'blocked', 'joined', 'followers', 'following', 'last_seen'];
+    const lines = [head.join(','), ...d.users.map((u) => [u.username, u.name, u.email, u.bio, u.public ? 'yes' : 'no', u.blocked ? 'yes' : 'no', u.created ? new Date(u.created).toISOString() : '', u.followers, u.following, u.lastSeen ? new Date(u.lastSeen).toISOString() : ''].map(csvCell).join(','))];
+    const flines = ['follower,follows,since', ...d.follows.map((f) => [f.follower, f.follows, new Date(f.created).toISOString()].map(csvCell).join(','))];
+    const day = new Date().toISOString().slice(0, 10);
+    const dl = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+    dl(`pulse-stream-users-${day}.csv`, lines.join('\n'));
+    setTimeout(() => dl(`pulse-stream-follows-${day}.csv`, flines.join('\n')), 600);
+    toast(`Backup saved · ${d.users.length} accounts`);
+  } catch (e) { toast(e.message); }
+}
+
 function refreshSettings() { if (state.view === 'settings') renderSettings(); }
 function renderSettings() {
   const label = { off: 'Not connected', connecting: 'Connecting…', ready: 'Token saved · sign in to finish', connected: 'Connected · songs play in full', error: 'Problem: ' + AM.error }[AM.status];
@@ -2693,6 +2776,9 @@ document.addEventListener('click', (e) => {
     case 'profile-tab': state.profileTab = el.dataset.tab; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.profileTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderProfileTab(); break;
     case 'acc-edit': editProfile(); break;
     case 'acc-email': editEmail(); break;
+    case 'mgr-user': if (lists.mgr?.[i]) managerUserSheet(lists.mgr[i]); break;
+    case 'mgr-view': case 'mgr-reset': case 'mgr-signout': case 'mgr-temp': case 'mgr-temp-yes': case 'mgr-copy': case 'mgr-block': case 'mgr-delete': case 'mgr-delete-yes': mgrAction(act); break;
+    case 'mgr-export': mgrExport(); break;
     case 'pw-toggle': { const inp = el.previousElementSibling; const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); el.classList.toggle('on', show); break; }
     case 'acc-public': {
       const on = !state.me.public;
@@ -2931,6 +3017,8 @@ setInterval(checkNewEpisodes, 30 * 60 * 1000);
 let lastCheck = Date.now();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 10 * 60 * 1000) { lastCheck = Date.now(); checkNewEpisodes(); } });
 addEventListener('online', () => checkNewEpisodes());
+// Check the saved sign-in is still valid (the manager may have signed someone out or blocked them).
+if (state.token) api('/me').then((d) => { state.me = d.user; save('me', d.user); }).catch(() => { if (!state.token && ['account', 'manager'].includes(state.view)) render(); });
 // Updates: check for a new version whenever the app comes back to the screen, and switch to it
 // at a quiet moment (not in the middle of something playing).
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

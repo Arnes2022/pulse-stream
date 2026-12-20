@@ -33,6 +33,7 @@ const ICON = {
   camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   faceid: '<svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>',
   mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
@@ -557,6 +558,10 @@ function setQueue(tracks, i) {
 function playIndex(i) {
   const t = state.queue[i];
   if (!t) return;
+  if (t.kind === 'file' && !t.src && t.remote) {   // lives in Google Drive only: bring it to this device, then play
+    gdriveFetchFile(t).then((nt) => { if (nt) { state.queue[i] = nt; if (state.queue[i] === nt) playIndex(i); } }).catch((e) => toast(e.message || 'Couldn’t get this file from Google Drive'));
+    return;
+  }
   state.index = i;
   state.failed = null;
   AM.endedFor = null;
@@ -878,14 +883,15 @@ const DB = {
 };
 const fileTrack = (r) => ({ id: r.id, kind: 'file', title: r.title, artist: r.artist, album: r.album || '', track: r.track || 0, year: r.year || '', genre: r.genre || '',
   cat: r.cat || 'music', art: r.coverBlob ? URL.createObjectURL(r.coverBlob) : (r.coverUrl || ''), duration: r.duration || 0, preview: false, scanned: r.scanned || 0, added: r.added || 0,
-  src: URL.createObjectURL(r.blob) });
+  remote: !r.blob, driveId: r.driveId || '', coverId: r.coverId || '',
+  src: r.blob ? URL.createObjectURL(r.blob) : '' });
 async function loadSavedFiles() {
   try {
     const recs = await DB.all();
     recs.sort((a, b) => (a.added || 0) - (b.added || 0));
     state.files = recs.map(fileTrack);
     if (state.view === 'library') renderLibrary();
-    const todo = state.files.filter((f) => (f.scanned || 0) < SCAN_V).map((f) => f.id);
+    const todo = state.files.filter((f) => !f.remote && (f.scanned || 0) < SCAN_V).map((f) => f.id);
     if (todo.length) recognizeFiles(todo);
   } catch { /* storage not available (private window) — files work for this visit only */ }
 }
@@ -947,7 +953,7 @@ async function recognizeFiles(ids) {
   const one = async () => {
     for (let id = work.shift(); id; id = work.shift()) {
       try {
-        const rec = await DB.get(id); if (!rec) continue;
+        const rec = await DB.get(id); if (!rec || !rec.blob) continue;
         const tags = await readTags(rec.blob);
         const fn = fromFileName(rec.fileName || rec.title || '');
         const m = { fileName: rec.fileName || '', title: (tags.title || '').trim() || fn.title || rec.title, artist: (tags.artist || '').trim() || fn.artist || (rec.artist !== 'My files' ? rec.artist : ''),
@@ -977,6 +983,7 @@ async function recognizeFiles(ids) {
   await Promise.all([one(), one()]);
   scanning = null;
   if (state.view === 'library') renderLibrary();
+  gdriveSoon();
 }
 
 /* ---------- downloaded episodes ---------- */
@@ -1341,7 +1348,7 @@ function itemRow(t, list, i, opts = {}) {
   const playing = current()?.id === t.id;
   const sub = t.kind === 'episode' ? [t.date ? new Date(t.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(t.date).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) : '', t.duration ? Math.round(t.duration / 60) + ' min' : ''].filter(Boolean).join(' · ') : t.artist;
   const like = canLike(t) ? `<button class="icon-btn heart ${isLiked(t) ? 'on' : ''}" data-act="like" data-list="${list}" data-i="${i}" data-like-id="${esc(t.id)}" aria-pressed="${isLiked(t)}" aria-label="Like ${esc(t.title)}">${ICON.heart}</button>` : '';
-  const marks = `${state.downloads.has(t.id) ? `<i class="dl-dot" title="Downloaded" aria-label="Downloaded">${ICON.download}</i>` : ''}${t.kind === 'episode' ? `<i class="played-mark" aria-label="Played">${ICON.check}Played</i>` : ''}${t.transcript ? '<i class="tr-mark" title="Has a transcript">CC</i>' : ''}`;
+  const marks = `${t.kind === 'file' && t.remote ? `<i class="cloud-dot" title="In Google Drive · plays after downloading">${ICON.cloud}</i>` : ''}${state.downloads.has(t.id) ? `<i class="dl-dot" title="Downloaded" aria-label="Downloaded">${ICON.download}</i>` : ''}${t.kind === 'episode' ? `<i class="played-mark" aria-label="Played">${ICON.check}Played</i>` : ''}${t.transcript ? '<i class="tr-mark" title="Has a transcript">CC</i>' : ''}`;
   return `<div class="item ${playing ? 'playing' : ''} ${t.kind === 'episode' && isPlayed(t.id) ? 'played' : ''}" data-track-id="${esc(t.id)}">
     <button class="item" style="min-height:0;padding:0;flex:1;min-width:0;width:auto" data-act="play" data-list="${list}" data-i="${i}">
       ${img(t.art)}
@@ -2090,6 +2097,171 @@ function renderLibrary() {
       : '<div class="empty">Tap the download arrow next to any episode to keep it on this device for listening without internet.</div>'}
 `;
 }
+/* ---------- Google Drive: the same files on every device ----------
+   Files go to a "Pulse Stream" folder in the person's own Drive. The app may only see files it created there
+   (scope drive.file). pulse-library.json in that folder lists every file with its details, so other devices
+   can show the library at once and fetch the audio when it's first played. */
+const GDRIVE_CLIENT = '441493187588-0oas290ilsjjgcc5gm1nr1o2ko1ha1i1.apps.googleusercontent.com';
+const GD = { token: '', exp: 0, folder: '', libId: '', busy: false, note: '', client: null };
+const gdOn = () => !!load('gdrive', false);
+let gisLoad = null;
+const loadGis = () => gisLoad || (gisLoad = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.onload = () => res(window.google); sc.onerror = () => { gisLoad = null; rej(new Error('Couldn’t reach Google. Check your connection.')); }; document.head.appendChild(sc); }));
+async function gdToken(interactive) {
+  if (GD.token && Date.now() < GD.exp - 60000) return GD.token;
+  if (!interactive) throw new Error('needs-tap');
+  const g = await loadGis();
+  return new Promise((res, rej) => {
+    GD.client = g.accounts.oauth2.initTokenClient({ client_id: GDRIVE_CLIENT, scope: 'https://www.googleapis.com/auth/drive.file', prompt: gdOn() ? '' : 'consent',
+      callback: (r) => { if (r.error) return rej(new Error(r.error === 'access_denied' ? 'Google Drive wasn’t connected.' : 'Google sign-in didn’t finish.')); GD.token = r.access_token; GD.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; save('gdrive', true); res(GD.token); },
+      error_callback: (e) => rej(new Error(e?.type === 'popup_closed' ? 'Google sign-in was closed.' : 'Google sign-in was blocked. Allow pop-ups for this site.')) });
+    GD.client.requestAccessToken();
+  });
+}
+async function gfetch(url, opts = {}, raw = false) {
+  const r = await fetch(url.startsWith('http') ? url : 'https://www.googleapis.com' + url, { ...opts, headers: { Authorization: 'Bearer ' + GD.token, ...(opts.headers || {}) } });
+  if (r.status === 401) { GD.token = ''; throw new Error('needs-tap'); }
+  if (!r.ok) throw new Error('Google Drive error ' + r.status);
+  return raw ? r : (r.status === 204 ? null : r.json());
+}
+const gq = (q) => '/drive/v3/files?' + new URLSearchParams({ q, fields: 'files(id,name)', spaces: 'drive', pageSize: '10' });
+async function gdFolder() {
+  if (GD.folder) return GD.folder;
+  const f = await gfetch(gq("name = 'Pulse Stream' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"));
+  GD.folder = f.files[0]?.id || (await gfetch('/drive/v3/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Pulse Stream', mimeType: 'application/vnd.google-apps.folder' }) })).id;
+  return GD.folder;
+}
+async function gdReadLibrary() {
+  const folder = await gdFolder();
+  const f = await gfetch(gq(`name = 'pulse-library.json' and '${folder}' in parents and trashed = false`));
+  GD.libId = f.files[0]?.id || '';
+  if (!GD.libId) return { v: 1, files: {} };
+  try { const lib = await (await gfetch(`/drive/v3/files/${GD.libId}?alt=media`, {}, true)).json(); return lib && lib.files ? lib : { v: 1, files: {} }; } catch { return { v: 1, files: {} }; }
+}
+async function gdWriteLibrary(lib) {
+  const body = JSON.stringify(lib);
+  if (GD.libId) { await gfetch(`/upload/drive/v3/files/${GD.libId}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }); return; }
+  GD.libId = (await gdUploadSmall(new Blob([body], { type: 'application/json' }), 'pulse-library.json')).id;
+}
+async function gdUploadSmall(blob, name) {
+  const boundary = 'ps' + Math.random().toString(36).slice(2);
+  const meta = JSON.stringify({ name, parents: [await gdFolder()] });
+  const body = new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${blob.type || 'application/octet-stream'}\r\n\r\n`, blob, `\r\n--${boundary}--`]);
+  return gfetch('/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+}
+// Big files: resumable upload with progress.
+async function gdUploadBig(blob, name, onProgress) {
+  const start = await gfetch('/upload/drive/v3/files?uploadType=resumable&fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': blob.type || 'audio/mpeg', 'X-Upload-Content-Length': String(blob.size) },
+    body: JSON.stringify({ name, parents: [await gdFolder()] }) }, true);
+  const loc = start.headers.get('Location'); if (!loc) throw new Error('Google Drive didn’t accept the upload');
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest(); x.open('PUT', loc); x.setRequestHeader('Content-Type', blob.type || 'audio/mpeg');
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    x.onload = () => (x.status < 300 ? res(JSON.parse(x.responseText || '{}')) : rej(new Error('Upload failed ' + x.status)));
+    x.onerror = () => rej(new Error('Upload stopped. Check your connection.'));
+    x.send(blob);
+  });
+}
+const metaOf = (r) => ({ title: r.title, artist: r.artist, album: r.album || '', track: r.track || 0, year: r.year || '', genre: r.genre || '', cat: r.cat || 'music', duration: r.duration || 0,
+  fileName: r.fileName || '', catManual: !!r.catManual, edited: !!r.edited, added: r.added || Date.now(), updated: r.updated || r.added || Date.now() });
+function gdSetNote(t) { GD.note = t; const n = $('#gdNote'); if (n) n.textContent = t; }
+let gdTimer = null;
+function gdriveSoon() { if (!gdOn() || !GD.token) return; clearTimeout(gdTimer); gdTimer = setTimeout(() => gdriveSync(false).catch(() => {}), 2500); }
+async function gdriveSync(interactive = true) {
+  if (GD.busy) return;
+  if (load('gdriveWifi', true) && navigator.connection?.type === 'cellular' && interactive !== 'force') { toast('Waiting for Wi-Fi to sync (change this in the ⋯ next to Google Drive)'); return; }
+  GD.busy = true;
+  try {
+    await gdToken(!!interactive);
+    gdSetNote('Syncing with Google Drive…'); if (state.view === 'library') renderLibrary();
+    const lib = await gdReadLibrary();
+    const recs = await DB.all().catch(() => []);
+    const byId = new Map(recs.map((r) => [r.id, r]));
+    // 0. files removed on this device while Drive wasn't reachable
+    const pend = load('gdriveDeletes', []);
+    for (const d of pend) { await gfetch(`/drive/v3/files/${d.driveId}`, { method: 'DELETE' }).catch(() => {}); if (d.coverId) await gfetch(`/drive/v3/files/${d.coverId}`, { method: 'DELETE' }).catch(() => {}); lib.files[d.id] = { deleted: true, updated: Date.now() }; }
+    if (pend.length) save('gdriveDeletes', []);
+    // 1. files removed on another device
+    let removed = 0;
+    for (const [id, e] of Object.entries(lib.files)) if (e.deleted && byId.has(id)) { await DB.del(id).catch(() => {}); byId.delete(id); removed++; }
+    // 2. new or changed files from this device go up
+    const dup = new Set(fileDuplicates().map((f) => f.id));
+    const up = recs.filter((r) => r.blob && byId.has(r.id) && !dup.has(r.id) && (!lib.files[r.id] || lib.files[r.id].deleted));
+    let n = 0;
+    for (const r of up) {
+      n++;
+      gdSetNote(`Uploading ${n} of ${up.length} · ${r.title}`);
+      const name = r.fileName || (r.title + '.mp3');
+      const aud = await gdUploadBig(r.blob, name, (p) => gdSetNote(`Uploading ${n} of ${up.length} · ${r.title} · ${Math.round(p * 100)}%`));
+      let coverId = '';
+      if (r.coverBlob) { try { coverId = (await gdUploadSmall(r.coverBlob, name.replace(/\.[^.]+$/, '') + ' cover.jpg')).id; } catch { /* no cover then */ } }
+      lib.files[r.id] = { ...metaOf(r), driveId: aud.id, coverId, coverUrl: r.coverUrl || '', size: r.blob.size, type: r.blob.type || 'audio/mpeg' };
+      await DB.put({ ...r, driveId: aud.id, coverId }).catch(() => {});
+      if (n % 5 === 0) await gdWriteLibrary(lib);
+    }
+    for (const r of recs) { const e = lib.files[r.id]; if (e && !e.deleted && (r.updated || 0) > (e.updated || 0)) Object.assign(e, metaOf(r)); }
+    // 3. files from other devices come down as entries (audio fetched when first played)
+    let added = 0;
+    for (const [id, e] of Object.entries(lib.files)) {
+      if (e.deleted) continue;
+      const have = byId.get(id);
+      if (!have) {
+        let coverBlob = null;
+        if (e.coverId) { try { coverBlob = await (await gfetch(`/drive/v3/files/${e.coverId}?alt=media`, {}, true)).blob(); } catch { /* skip */ } }
+        await DB.put({ id, ...e, blob: null, coverBlob, coverUrl: e.coverUrl || '', scanned: SCAN_V }).catch(() => {});
+        added++;
+      } else if ((e.updated || 0) > (have.updated || 0) && have.edited !== true) {
+        await DB.put({ ...have, ...e, blob: have.blob, coverBlob: have.coverBlob }).catch(() => {});
+      }
+    }
+    await gdWriteLibrary(lib);
+    save('gdriveLast', Date.now());
+    if (added || up.length || removed) await loadSavedFiles();
+    gdSetNote('');
+    if (up.length || added) toast(`Google Drive synced${up.length ? ` · ${up.length} uploaded` : ''}${added ? ` · ${added} from your other devices` : ''}`);
+  } catch (e) {
+    gdSetNote('');
+    if (e.message !== 'needs-tap') toast(e.message || 'Google Drive sync didn’t finish');
+  } finally { GD.busy = false; if (state.view === 'library' && !state.fileGroup && !state.openPlaylist) renderLibrary(); }
+}
+async function gdriveFetchFile(t) {
+  await gdToken(true);
+  toast('Getting it from Google Drive…');
+  const r = await gfetch(`/drive/v3/files/${t.driveId}?alt=media`, {}, true);
+  const blob = await r.blob();
+  const rec = await DB.get(t.id);
+  const upd = { ...(rec || {}), id: t.id, blob };
+  await DB.put(upd);
+  const nt = { ...fileTrack(upd) };
+  const i = state.files.findIndex((f) => f.id === t.id); if (i >= 0) state.files[i] = nt;
+  return nt;
+}
+async function removeMyFiles(ids) {
+  const set = new Set(ids);
+  const gone = state.files.filter((f) => set.has(f.id));
+  await Promise.all(ids.map((id) => DB.del(id).catch(() => {})));
+  gone.forEach((f) => { if (f.src) URL.revokeObjectURL(f.src); if (f.art?.startsWith('blob:')) URL.revokeObjectURL(f.art); });
+  state.files = state.files.filter((f) => !set.has(f.id));
+  if (gdOn() && GD.token && gone.some((f) => f.driveId)) {   // remove from Drive too, and tell other devices
+    try {
+      const lib = await gdReadLibrary();
+      for (const f of gone) {
+        if (f.driveId) await gfetch(`/drive/v3/files/${f.driveId}`, { method: 'DELETE' }).catch(() => {});
+        if (f.coverId) await gfetch(`/drive/v3/files/${f.coverId}`, { method: 'DELETE' }).catch(() => {});
+        lib.files[f.id] = { deleted: true, updated: Date.now() };
+      }
+      await gdWriteLibrary(lib);
+    } catch { /* next sync tidies up */ }
+  } else if (gone.some((f) => f.driveId)) {
+    const pend = load('gdriveDeletes', []); save('gdriveDeletes', [...pend, ...gone.filter((f) => f.driveId).map((f) => ({ id: f.id, driveId: f.driveId, coverId: f.coverId }))]);
+  }
+}
+function gdriveBar() {
+  const last = load('gdriveLast', 0);
+  if (!gdOn()) return `<button class="gd-bar" data-act="gd-connect">${ICON.cloud}<span><b>Same files on all your screens</b><small>Connect Google Drive · free, private to you</small></span>${ICON.chev}</button>`;
+  return `<div class="gd-bar on">${ICON.cloud}<span><b>Google Drive</b><small id="gdNote">${esc(GD.note || (last ? (ago(last) === 'now' ? 'Synced just now' : 'Synced ' + ago(last) + ' ago') : 'Connected'))}</small></span>
+    <button class="btn" data-act="gd-sync" ${GD.busy ? 'disabled' : ''}>Sync now</button><button class="icon-btn" data-act="gd-menu" aria-label="Google Drive options">${ICON.more}</button></div>`;
+}
+
 /* "On this phone": your own files as albums, artists, songs, lectures and Quran */
 const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const byOrder = (a, b) => (a.track || 999) - (b.track || 999) || coll.compare(a.title, b.title);
@@ -2180,7 +2352,8 @@ function myFilesBlock() {
     const G = fileGroups(t); lists.fileGroups = G;
     body = G.length ? `<div class="mcard-grid">${G.map((g, i) => mediaCard(g, t, 'fg-open', i, `${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}`)).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
   }
-  return `<div class="sec-head"><h2 class="eyebrow">On this phone · ${state.files.length}</h2><button class="more" data-act="add-files">${ICON.plus} Add files</button></div>
+  return `<div class="sec-head"><h2 class="eyebrow">${gdOn() ? 'My files' : 'On this phone'} · ${state.files.length}</h2><button class="more" data-act="add-files">${ICON.plus} Add files</button></div>
+    ${gdriveBar()}
     ${!scanning && fileDuplicates().length ? `<button class="dup-note" data-act="dup-clean">${ICON.sparkle} ${fileDuplicates().length} duplicate${fileDuplicates().length === 1 ? '' : 's'} found · <u>Remove extra copies</u></button>` : ''}
     ${scanning ? `<div class="scan-note" id="scanNote">Sorting your files… ${scanning.done}/${scanning.total}</div>` : ''}
     ${state.files.length ? `<div class="chips fg-chips">${tabs.map(([k, l, n]) => `<button class="chip ${t === k ? 'active' : ''}" data-act="fg-tab" data-tab="${k}">${l}${k === 'albums' || k === 'artists' || k === 'songs' ? '' : ' · ' + n}</button>`).join('')}</div>` : ''}
@@ -2235,10 +2408,10 @@ function fileMenu(f) {
     e.preventDefault();
     const d = new FormData(e.target);
     const rec = await DB.get(f.id).catch(() => null); if (!rec) { closeSheet(); return; }
-    const upd = { ...rec, title: String(d.get('title') || rec.title).trim(), artist: String(d.get('artist') || '').trim(), album: String(d.get('album') || '').trim(), track: +d.get('track') || 0, cat: d.get('cat'), catManual: true, edited: true, scanned: SCAN_V };
+    const upd = { ...rec, title: String(d.get('title') || rec.title).trim(), artist: String(d.get('artist') || '').trim(), album: String(d.get('album') || '').trim(), track: +d.get('track') || 0, cat: d.get('cat'), catManual: true, edited: true, scanned: SCAN_V, updated: Date.now() };
     await DB.put(upd);
     const i = state.files.findIndex((x) => x.id === f.id); if (i >= 0) state.files[i] = { ...fileTrack(upd), src: state.files[i].src };
-    closeSheet(); toast('Saved');
+    closeSheet(); toast('Saved'); gdriveSoon();
     if (state.fileGroup) { if (upd.cat !== state.fileGroup.tab && !(upd.cat === 'music' && ['albums', 'artists'].includes(state.fileGroup.tab))) state.fileGroup = null; else state.fileGroup.key = state.fileGroup.key; }
     renderLibrary();
   });
@@ -3130,6 +3303,28 @@ document.addEventListener('click', (e) => {
     case 'fg-tab': state.fileTab = el.dataset.tab; renderLibrary(); break;
     case 'fg-open': { const g = lists.fileGroups?.[i]; if (g) { state.fileGroup = { tab: state.fileTab, key: g.key }; renderLibrary(); window.scrollTo?.(0, 0); main.scrollTop = 0; } break; }
     case 'fg-back': state.fileGroup = null; renderLibrary(); break;
+    case 'gd-connect':
+      openSheet('Same files on all your screens', `<div class="pk-offer"><div class="pk-icon">${ICON.cloud}</div>
+        <p>Pulse Stream keeps your songs, lectures and Quran files in a <b>Pulse Stream</b> folder in your own Google Drive. Sign in to Google on each phone or computer and the same library appears.</p>
+        <p class="item-sub">Pulse Stream can only see files it puts in that folder, not the rest of your Drive. Uses your free 15 GB. Google may say the app isn’t verified yet: tap <b>Continue</b>.</p>
+        <button class="btn btn-solid pk-wide" data-act="gd-go">${ICON.cloud} Connect Google Drive</button></div>`);
+      break;
+    case 'gd-go': closeSheet(); gdriveSync('force'); break;
+    case 'gd-sync': gdriveSync('force'); break;
+    case 'gd-menu': {
+      const wifi = load('gdriveWifi', true);
+      openSheet('Google Drive', `<div class="sheet-opts">
+        <button class="sheet-opt" data-act="gd-wifi">${ICON.radio}<span>${wifi ? 'Uploading only on Wi-Fi · tap to allow mobile data' : 'Uploading on Wi-Fi and mobile data · tap for Wi-Fi only'}</span></button>
+        <a class="sheet-opt" href="https://drive.google.com/drive/search?q=Pulse%20Stream" target="_blank" rel="noopener">${ICON.link}<span>Open the Pulse Stream folder in Drive</span></a>
+        <button class="sheet-opt danger" data-act="gd-off">${ICON.close}<span>Disconnect Google Drive on this device</span></button></div>
+        <p class="item-sub" style="margin-top:8px">Disconnecting keeps your files in Drive and on this device.</p>`);
+      break;
+    }
+    case 'gd-wifi': save('gdriveWifi', !load('gdriveWifi', true)); closeSheet(); toast(load('gdriveWifi', true) ? 'Uploads wait for Wi-Fi' : 'Uploads use mobile data too'); break;
+    case 'gd-off': {
+      try { if (GD.token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(GD.token, () => {}); } catch { /* fine */ }
+      GD.token = ''; GD.folder = ''; GD.libId = ''; save('gdrive', false); closeSheet(); toast('Google Drive disconnected on this device'); renderLibrary(); break;
+    }
     case 'dup-clean': {
       const extra = fileDuplicates(); if (!extra.length) break;
       openSheet('Remove duplicates?', `<p class="item-sub">${extra.length} file${extra.length === 1 ? ' is' : 's are'} the same as another file in your library. The copy with the most details (cover, album, number) is kept.</p>
@@ -3139,10 +3334,7 @@ document.addEventListener('click', (e) => {
     }
     case 'dup-clean-yes': {
       const extra = fileDuplicates(); const ids = new Set(extra.map((f) => f.id));
-      Promise.all(extra.map((f) => DB.del(f.id).catch(() => {}))).then(() => {
-        state.files.filter((f) => ids.has(f.id)).forEach((f) => { URL.revokeObjectURL(f.src); if (f.art?.startsWith('blob:')) URL.revokeObjectURL(f.art); });
-        state.files = state.files.filter((f) => !ids.has(f.id)); closeSheet(); toast(`Removed ${ids.size} duplicate${ids.size === 1 ? '' : 's'}`); renderLibrary();
-      });
+      removeMyFiles([...ids]).then(() => { closeSheet(); toast(`Removed ${ids.size} duplicate${ids.size === 1 ? '' : 's'}`); renderLibrary(); });
       break;
     }
     case 'dlg-open': { const g = lists.dlGroups?.[i]; if (g) { state.dlGroup = g.key; renderLibrary(); } break; }
@@ -3390,9 +3582,7 @@ document.addEventListener('click', (e) => {
     case 'file-remove': {
       closeSheet();
       const id = el.dataset.id;
-      DB.del(id).catch(() => {});
-      state.files = state.files.filter((f) => f.id !== id);
-      toast('Removed'); renderLibrary(); break;
+      removeMyFiles([id]).then(() => { toast('Removed'); renderLibrary(); }); break;
     }
     case 'dl-clear':
       if (!confirmInline(el, 'Tap again to delete all downloaded episodes')) break;
@@ -3479,6 +3669,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 addEventListener('online', () => checkNewEpisodes());
 // Check the saved sign-in is still valid (the manager may have signed someone out or blocked them).
 if (state.token) api('/me').then((d) => { state.me = d.user; save('me', d.user); }).catch(() => { if (!state.token && ['account', 'manager'].includes(state.view)) render(); });
+// Google Drive: browsers only allow the Google sign-in window after a tap, so the first tap in a visit syncs.
+if (load('gdrive', false)) document.addEventListener('pointerup', function first(e) {
+  if (e.target.closest('[data-act^="gd-"]')) return;   // the Drive buttons start their own sync
+  document.removeEventListener('pointerup', first, true);
+  if (!GD.token) gdriveSync(true);
+}, true);
 // Updates: check for a new version whenever the app comes back to the screen, and switch to it
 // at a quiet moment (not in the middle of something playing).
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

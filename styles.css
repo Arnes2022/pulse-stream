@@ -590,3 +590,51 @@ input[type=range]::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 4p
 .np-play.sm { width: 60px; height: 60px; }
 .np-play.sm svg { width: 24px; height: 24px; }
 @media (min-width: 960px) { .np-lyrics.full { left: 240px; bottom: 76px; } }
+
+/* ---------- likes, downloads, played marks (Spotify / Pocket Casts style) ---------- */
+:root { --like: #2BD67B; }
+.heart.on, .np-like.on, .sheet-opt.on { color: var(--like); }
+.heart.on svg, .np-like.on svg { fill: currentColor; }
+.np-like { transition: transform .18s ease; }
+.np-like.on { transform: scale(1.06); }
+.item-sub .dl-dot { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--like); color: #0b0d0f; margin-right: 6px; vertical-align: -3px; font-style: normal; }
+.item-sub .dl-dot svg { width: 10px; height: 10px; stroke-width: 3; }
+.item-sub .played-mark { display: none; align-items: center; gap: 3px; font-style: normal; font-weight: 700; color: var(--like); margin-right: 8px; font-size: 11px; vertical-align: 1px; }
+.item-sub .played-mark svg { width: 12px; height: 12px; stroke-width: 3; }
+.item.played .played-mark { display: inline-flex; }
+.item.played .item-title { opacity: .55; }
+.item.played .art { filter: grayscale(.6) brightness(.75); }
+.item-sub .tr-mark { font-style: normal; font-size: 9px; font-weight: 800; border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; margin-right: 6px; opacity: .7; vertical-align: 1px; }
+.sheet-opts hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+.sheet-opt.danger { color: #F26D6D; }
+.ep-info { display: flex; gap: 12px; align-items: center; }
+.ep-info .art { width: 72px; height: 72px; border-radius: 10px; flex-shrink: 0; }
+.ep-info .item-sub { margin-top: 4px; }
+.ep-notes { max-height: 52vh; overflow: auto; line-height: 1.6; font-size: 14px; color: var(--muted); white-space: pre-line; }
+.ep-notes p { margin: 0 0 10px; white-space: normal; }
+.tr-time { color: var(--gold-soft); font-size: 11px; font-weight: 700; margin-right: 6px; }
+
+/* Liked Songs / Liked Episodes */
+.liked-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 4px; }
+.liked-tile { display: flex; align-items: center; gap: 10px; background: var(--panel); border-radius: 12px; padding: 8px; text-align: left; min-width: 0; color: var(--text); }
+.liked-tile span { display: flex; flex-direction: column; min-width: 0; }
+.liked-tile b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.liked-tile small { color: var(--dim); font-size: 12px; margin-top: 2px; }
+.liked-cover { width: 54px; height: 54px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; color: #fff;
+  background: linear-gradient(135deg, #4B2BD9, #9C8CF5 60%, #CFE8E0); }
+.liked-cover.episodes { background: linear-gradient(135deg, #0B7D58, #10B981 55%, #E3C26B); }
+.liked-cover svg { width: 26px; height: 26px; }
+.liked-cover.big { width: min(62vw, 240px); height: min(62vw, 240px); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+.liked-cover.big svg { width: 38%; height: 38%; }
+.album-head { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 4px 0 10px; }
+.album-title { font-size: 24px; margin: 18px 0 4px; font-weight: 800; }
+.album-sub { color: var(--muted); font-size: 13px; }
+.album-actions { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 16px; width: 100%; }
+.circle-btn { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.1); color: var(--text); }
+.circle-btn.done { color: var(--like); }
+.circle-btn.ghost { background: none; }
+.pill-play { flex: 0 1 200px; height: 50px; border-radius: 999px; background: #fff; color: #111; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pill-play svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.pill-play:disabled, .circle-btn:disabled { opacity: .4; }
+.list.numbered { counter-reset: n; margin-top: 10px; }
+.list.numbered > .item::before { counter-increment: n; content: counter(n); width: 22px; flex-shrink: 0; text-align: center; color: var(--dim); font-size: 13px; }

@@ -149,14 +149,17 @@ const ISLAMIC_CATS = [
       && (/islam|religion|spiritual/i.test(s.genres.join(' ')) || /islam|muslim|allah|quran|sunnah|salawat|dhikr|adhkar|azkar|أذكار|دعاء/i.test(s.title + ' ' + s.author)) },
 ];
 const POD_CATS = [
-  { label: 'Islamic', islamic: true, terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
+  { label: 'Islamic', islamic: true, picks: [1211894042, 592746186, 1504509247, 1617868660], terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
     keep: (s) => ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' ')) },
   { label: 'Muslim Central', terms: ['muslim central', 'muslimcentral', 'muslim central quran', 'muslim central lectures', 'muslim central kids', 'islam', 'islamic lectures', 'quran', 'seerah', 'tafsir', 'hadith', 'khutbah', 'mufti menk', 'omar suleiman', 'yasir qadhi', 'nouman ali khan', 'bilal assad', 'hamza yusuf', 'abdul nasir jangda', 'tim humble', 'navaid aziz', 'mohammed hoblos', 'ali hammuda', 'muhammad alshareef'],
     keep: (s) => /muslim ?central/i.test(s.author) },
-  { label: 'Quran', terms: ['quran', 'quran recitation', 'quran tafsir', 'tafsir', 'quran translation', 'koran', 'القرآن الكريم', 'تلاوة', 'تفسير القرآن', 'quran amharic', 'quran oromo'],
+  { label: 'Quran', picks: [625975033, 1020156851], terms: ['quran', 'quran recitation', 'quran tafsir', 'tafsir', 'quran translation', 'koran', 'القرآن الكريم', 'تلاوة', 'تفسير القرآن', 'quran amharic', 'quran oromo'],
     keep: (s) => /quran|qur'an|koran|tafsir|tafseer|tilawa|recit|surah|القرآن|قرآن|تفسير|تلاوة/i.test(s.title + ' ' + s.author) },
   { label: 'Ethiopian & Amharic', terms: ['amharic', 'amharic podcast', 'ethiopia', 'ethiopian', 'ethiopian podcast', 'habesha', 'addis ababa', 'አማርኛ', 'ኢትዮጵያ', 'afaan oromoo', 'oromo', 'tigrinya', 'eritrea', 'ethiopian news', 'amharic islam'],
     keep: (s) => /amharic|ethiopia|ethiopian|habesha|addis|oromo|oromia|afaan|tigrinya|tigray|eritrea|ኢትዮጵያ/i.test(s.title + ' ' + s.author) || GEEZ.test(s.title + ' ' + s.author) },
+  { label: 'Orthodox & Christian', picks: [1724747291, 1785533011, 1050832450, 1440833267, 1539568321, 1457400599, 1436331739],
+    terms: ['ethiopian orthodox', 'tewahedo', 'orthodox christian', 'coptic orthodox', 'bible study', 'daily bible', 'christian podcast', 'sermon'],
+    keep: (s) => /tewahedo|orthodox|bible|christian|church|gospel|scripture|sermon|ኦርቶዶክስ/i.test(s.title + ' ' + s.author) && /christian|religion|spirituality/i.test(s.genres.join(' ')) },
   { label: 'International', terms: ['podcast', 'news', 'history', 'society culture', 'true crime', 'comedy', 'science', 'health', 'technology', 'documentary'] },
   { label: 'Business & Education', terms: ['business', 'entrepreneur', 'startup', 'investing', 'education', 'learning', 'self improvement', 'language learning', 'career', 'productivity'],
     keep: (s) => /business|education|economics|career|entrepreneur|management|marketing|investing|self-improvement|language|courses|how to|science/i.test(s.genres.join(' ')) },
@@ -165,7 +168,7 @@ const POD_CATS = [
   { label: 'Stories', term: 'stories' }, { label: 'Music', term: 'music podcast' },
 ];
 // Order of the chips: the four main collections first.
-{ const first = ['Islamic', 'Ethiopian & Amharic', 'International', 'Business & Education'];
+{ const first = ['Islamic', 'Ethiopian & Amharic', 'Orthodox & Christian', 'International', 'Business & Education'];
   const rank = (c) => (first.includes(c.label) ? first.indexOf(c.label) : 99);
   POD_CATS.sort((x, y) => rank(x) - rank(y)); }
 ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
@@ -237,6 +240,20 @@ async function searchSongs(term, limit = 25) {
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, media: 'music', entity: 'song', limit })}`;
   const d = await getJSON(url);
   return (d.results || []).filter((r) => r.previewUrl).map(mapSong);
+}
+const mapPod = (r) => ({ id: r.collectionId, title: r.collectionName || '', author: r.artistName || '', art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName, genres: r.genres || [r.primaryGenreName || ''], episodes: r.trackCount || 0, feedUrl: r.feedUrl || guessFeed(r) });
+// Hand-picked shows (Apple ids), always shown first in their category.
+async function pickedShows(ids) {
+  if (!ids?.length) return [];
+  const d = await getJSON(`https://itunes.apple.com/lookup?id=${ids.join(',')}&entity=podcast`);
+  const by = new Map((d.results || []).filter((r) => r.collectionId).map((r) => [r.collectionId, { ...mapPod(r), picked: true }]));
+  return ids.map((id) => by.get(id)).filter(Boolean);
+}
+async function categoryShows(c) {
+  const [picks, rest] = await Promise.allSettled([pickedShows(c.picks), c.terms ? searchPodcastsMany(c.terms, c.keep) : searchPodcasts(c.term, 30)]);
+  const P = picks.value || [], ids = new Set(P.map((x) => x.id));
+  if (picks.status === 'rejected' && rest.status === 'rejected') throw rest.reason;
+  return [...P, ...(rest.value || []).filter((x) => !ids.has(x.id))];
 }
 async function searchPodcasts(term, limit = 15) {
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, media: 'podcast', entity: 'podcast', limit })}`;
@@ -1259,7 +1276,7 @@ function showRow(s, list, i) {
   const f = state.follows.find((x) => String(x.id) === String(s.id));
   const n = f ? newCount(f) : 0;
   return `<button class="item" data-act="show" data-list="${list}" data-i="${i}">${img(s.art)}
-    <span class="item-text"><span class="item-title" style="display:block">${esc(s.title)}</span><span class="item-sub" style="display:block">${esc(s.author || '')}${s.genre ? ' · ' + esc(s.genre) : ''}</span></span>
+    <span class="item-text"><span class="item-title" style="display:block">${esc(s.title)}</span><span class="item-sub" style="display:block">${s.picked ? '<i class="pick-tag">PICK</i>' : ''}${esc(s.author || '')}${s.genre ? ' · ' + esc(s.genre) : ''}</span></span>
     ${n ? `<span class="new-pill">${n} new</span>` : ''}${ICON.chev}</button>`;
 }
 const epRow = (t, list, i) => itemRow(t, list, i, { extra: dlButton(t.id, list, i) });
@@ -1462,7 +1479,7 @@ async function renderPodcasts() {
     box.innerHTML = skeletonList(6);
     const c = POD_CATS[state.podCat];
     try {
-      const shows = q ? await searchPodcasts(q, 50) : (c.terms ? await searchPodcastsMany(c.terms, c.keep) : await searchPodcasts(c.term, 30));
+      const shows = q ? await searchPodcasts(q, 50) : await categoryShows(c);
       if (!$('#podList') || q !== state.podQuery.trim()) return;
       lists.shows = shows;
       if (!shows.length) { box.innerHTML = '<div class="empty">No podcasts found. You can also add one by its RSS link with the button at the top.</div>'; return; }

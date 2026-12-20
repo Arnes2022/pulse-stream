@@ -149,7 +149,7 @@ const ISLAMIC_CATS = [
       && (/islam|religion|spiritual/i.test(s.genres.join(' ')) || /islam|muslim|allah|quran|sunnah|salawat|dhikr|adhkar|azkar|أذكار|دعاء/i.test(s.title + ' ' + s.author)) },
 ];
 const POD_CATS = [
-  { label: 'Islamic', islamic: true, picks: [1211894042, 592746186, 1504509247, 1617868660], terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
+  { label: 'Islamic', islamic: true, picks: [1211894042, 592746186, 1504509247, 1617868660, 424397634, 1471798762, 491945086, 1503592895, 1522412155, 1617365785], terms: ['islam', 'islamic', 'muslim', 'islamic lectures', 'islamic reminders', 'hadith', 'seerah', 'sunnah', 'dawah', 'khutbah', 'islamic history', 'fiqh', 'aqeedah', 'ramadan', 'muslim central', 'yaqeen', 'mufti menk', 'nouman ali khan', 'omar suleiman', 'islam amharic', 'إسلام', 'محاضرات إسلامية', 'خطبة'],
     keep: (s) => ISLAM_WORDS.test(s.title + ' ' + s.author) || /islam/i.test(s.genres.join(' ')) },
   { label: 'Muslim Central', terms: ['muslim central', 'muslimcentral', 'muslim central quran', 'muslim central lectures', 'muslim central kids', 'islam', 'islamic lectures', 'quran', 'seerah', 'tafsir', 'hadith', 'khutbah', 'mufti menk', 'omar suleiman', 'yasir qadhi', 'nouman ali khan', 'bilal assad', 'hamza yusuf', 'abdul nasir jangda', 'tim humble', 'navaid aziz', 'mohammed hoblos', 'ali hammuda', 'muhammad alshareef'],
     keep: (s) => /muslim ?central/i.test(s.author) },
@@ -157,7 +157,7 @@ const POD_CATS = [
     keep: (s) => /quran|qur'an|koran|tafsir|tafseer|tilawa|recit|surah|القرآن|قرآن|تفسير|تلاوة/i.test(s.title + ' ' + s.author) },
   { label: 'Ethiopian & Amharic', terms: ['amharic', 'amharic podcast', 'ethiopia', 'ethiopian', 'ethiopian podcast', 'habesha', 'addis ababa', 'አማርኛ', 'ኢትዮጵያ', 'afaan oromoo', 'oromo', 'tigrinya', 'eritrea', 'ethiopian news', 'amharic islam'],
     keep: (s) => /amharic|ethiopia|ethiopian|habesha|addis|oromo|oromia|afaan|tigrinya|tigray|eritrea|ኢትዮጵያ/i.test(s.title + ' ' + s.author) || GEEZ.test(s.title + ' ' + s.author) },
-  { label: 'Orthodox & Christian', picks: [1724747291, 1785533011, 1050832450, 1440833267, 1539568321, 1457400599, 1436331739],
+  { label: 'Orthodox & Christian', picks: [1724747291, 1785533011, 1512157344, 1478895835, 1050832450, 1440833267, 1539568321, 580032221, 1495085996, 1457400599, 1436331739],
     terms: ['ethiopian orthodox', 'tewahedo', 'orthodox christian', 'coptic orthodox', 'bible study', 'daily bible', 'christian podcast', 'sermon'],
     keep: (s) => /tewahedo|orthodox|bible|christian|church|gospel|scripture|sermon|ኦርቶዶክስ/i.test(s.title + ' ' + s.author) && /christian|religion|spirituality/i.test(s.genres.join(' ')) },
   { label: 'International', terms: ['podcast', 'news', 'history', 'society culture', 'true crime', 'comedy', 'science', 'health', 'technology', 'documentary'] },
@@ -186,7 +186,7 @@ ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
 
 // Live radio collections (Radio Browser). Each runs a few searches and merges them.
 const RADIO_CATS = [
-  { label: 'Islamic & Quran', q: [{ tag: 'quran' }, { tag: 'islam' }, { tag: 'islamic' }, { tag: 'koran' }, { tag: 'quran radio' }, { tag: 'nasheed' }, { tag: 'القرآن الكريم' }, { name: 'quran' }] },
+  { label: 'Islamic & Quran', extra: true, q: [{ tag: 'quran' }, { tag: 'islam' }, { tag: 'islamic' }, { tag: 'koran' }, { tag: 'quran radio' }, { tag: 'nasheed' }, { tag: 'القرآن الكريم' }, { name: 'quran' }] },
   { label: 'Ethiopia', q: [{ countrycode: 'ET' }, { language: 'amharic' }, { language: 'oromo' }, { language: 'tigrinya' }, { tag: 'ethiopia' }, { tag: 'amharic' }] },
   { label: 'International', q: [{}] },
   { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
@@ -398,6 +398,21 @@ async function radioMany(queries) {
   return [...byUrl.values()].map(mapStation);
 }
 
+// Extra Quran & Islamic stations from the free Islamic Radio API (CC0, github.com/uthumany/islamic-radio-api).
+async function islamicRadioApi() {
+  const key = 'islamic-radio-api';
+  if (cache.has(key)) return cache.get(key);
+  const d = await getJSON('https://raw.githubusercontent.com/uthumany/radio-api/main/client/public/api/stations.json');
+  const arr = Array.isArray(d) ? d : (d.stations || []);
+  const out = arr.filter((x) => /^https:\/\//.test(x.streamUrl || '') && !/\.m3u8(\?|$)/i.test(x.streamUrl) && (x.status || 'active') === 'active').map((x) => ({
+    id: 'iradio-' + x.id, kind: 'radio', live: true, title: String(x.name || 'Radio').trim(), arName: x.nameAr || '',
+    artist: [x.country && x.country !== 'Multiple' ? x.country : '', (x.genre || []).slice(0, 2).join(', ')].filter(Boolean).join(' · ') || 'Islamic radio',
+    art: /^https:/.test(x.img || '') ? x.img : '', src: x.streamUrl, codec: x.streamFormat && x.streamFormat !== 'unknown' ? x.streamFormat.toUpperCase() : '', bitrate: +x.bitrate || 0,
+    country: x.country, language: x.language, tags: (x.genre || []).join(','), homepage: x.website, votes: 0, description: x.description,
+  }));
+  cache.set(key, out);
+  return out;
+}
 async function fetchLyrics(t) {
   const q = new URLSearchParams({ track_name: t.title, artist_name: t.artist });
   const res = await getJSON('https://lrclib.net/api/search?' + q);
@@ -1564,9 +1579,15 @@ async function renderRadio() {
     const box = $('#radioList');
     box.innerHTML = skeletonList(8);
     try {
-      const st = await radioMany(q ? [{ name: q }, { tag: q.toLowerCase() }] : RADIO_CATS[state.radioCat].q);
+      const cat = RADIO_CATS[state.radioCat];
+      const [rb, ex] = await Promise.allSettled([radioMany(q ? [{ name: q }, { tag: q.toLowerCase() }] : cat.q), !q && cat.extra ? islamicRadioApi() : Promise.resolve([])]);
+      if (rb.status === 'rejected' && ex.status === 'rejected') throw rb.reason;
+      // Join both lists; the same stream address only once.
+      const seenSrc = new Set();
+      const norm = (u) => String(u || '').replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
+      const st = [...(rb.value || []), ...(ex.value || [])].filter((x) => { const k = norm(x.src); if (seenSrc.has(k)) return false; seenSrc.add(k); return true; });
       if (!$('#radioList') || q !== state.radioQuery.trim()) return;
-      lists.radio = st.slice(0, 150);
+      lists.radio = st.slice(0, 300);
       box.innerHTML = `<h2 class="eyebrow">${q ? 'Results' : esc(RADIO_CATS[state.radioCat].label)} · ${lists.radio.length} stations</h2>` +
         (lists.radio.length ? `<div class="list">${lists.radio.map((s, i) => stationRow(s, 'radio', i)).join('')}</div>` : '<div class="empty">No stations found that can play here.</div>');
     } catch { if ($('#radioList')) box.innerHTML = errorBox('Live radio needs an internet connection.'); }

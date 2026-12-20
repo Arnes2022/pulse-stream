@@ -18,6 +18,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, type TEXT, data TEXT, created INTEGER)`,
   `CREATE INDEX IF NOT EXISTS activity_user ON activity (user_id, created)`,
   `CREATE TABLE IF NOT EXISTS fails (key TEXT, at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, code_hash TEXT, expires INTEGER, tries INTEGER DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS shorts (id TEXT PRIMARY KEY, hash TEXT UNIQUE, data TEXT, created INTEGER, hits INTEGER DEFAULT 0)`,
 ];
 
@@ -38,13 +39,40 @@ function cors(origin) {
 }
 const json = (data, status, origin) => new Response(JSON.stringify(data), { status, headers: { ...cors(origin), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 
+const privateUser = (u) => u && ({ ...publicUser(u), email: u.email || '' });
 const publicUser = (u) => u && ({ username: u.username, name: u.name, bio: u.bio || '', color: u.color, public: !!u.public, created: u.created });
 
 let schemaReady = false;
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
+  try { await db.prepare('ALTER TABLE users ADD COLUMN email TEXT').run(); } catch { /* already there */ }
+  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email)').run();
   schemaReady = true;
+}
+const EMAIL_RE = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,190}\.[a-z]{2,24}$/i;
+const normEmail = (e) => clean(e, 254).toLowerCase();
+// Email sending: Cloudflare Email Service (binding EMAIL, Workers Paid) or Resend (secret RESEND_API_KEY).
+const canEmail = (env) => !!(env.EMAIL || env.RESEND_API_KEY);
+async function sendEmail(env, to, subject, text, html) {
+  const from = env.MAIL_FROM || 'no-reply@dailynoor.org';
+  if (env.EMAIL) { await env.EMAIL.send({ from: { address: from, name: 'Pulse Stream' }, to, subject, text, html }); return; }
+  if (env.RESEND_API_KEY) {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: `Pulse Stream <${from}>`, to: [to], subject, text, html }) });
+    if (!r.ok) throw new Error('email failed ' + r.status);
+    return;
+  }
+  throw new Error('email not configured');
+}
+function resetEmail(name, code, link) {
+  const text = `Salaam ${name},\n\nYour Pulse Stream reset code is ${code}\n\nOr open this link to choose a new password:\n${link}\n\nThe code works for 30 minutes. If you didn't ask for this, you can ignore this email.`;
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:460px;margin:auto;padding:24px;background:#121315;color:#F4F1E8;border-radius:16px">
+<div style="letter-spacing:6px;font-size:13px;color:#E3C26B">PULSE STREAM</div><p>Salaam ${htmlEsc(name)},</p><p>Your reset code is</p>
+<div style="font-size:34px;font-weight:800;letter-spacing:8px;color:#2BD67B;margin:8px 0 18px">${code}</div>
+<p><a href="${htmlEsc(link)}" style="display:inline-block;background:#2BD67B;color:#0b0d0f;padding:12px 22px;border-radius:999px;font-weight:700;text-decoration:none">Choose a new password</a></p>
+<p style="color:#8E8A80;font-size:13px">The code works for 30 minutes. If you didn't ask for this, you can ignore this email.</p></div>`;
+  return { text, html };
 }
 
 async function me(req, db) {
@@ -169,24 +197,68 @@ async function handle(req, env) {
   // ---- sign up / sign in ----
   if (path === '/signup' && req.method === 'POST') {
     const username = clean(body.username, 20).toLowerCase(), name = clean(body.name, 40) || username, pw = String(body.password || '');
+    const email = body.email ? normEmail(body.email) : null;
     if (!USER_RE.test(username)) return E('Usernames are 3–20 letters, numbers, _ or .');
+    if (email && !EMAIL_RE.test(email)) return E('That email doesn’t look right.');
+    if (email && await db.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) return E('That email already has an account. Sign in, or reset your password.', 409);
     if (pw.length < 8 || pw.length > 200) return E('Passwords need at least 8 characters.');
     if (await tooMany(db, 'signup:' + ip, 5, 3600000)) return E('Too many new accounts from here. Try again later.', 429);
     if (await db.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()) return E('That username is taken.', 409);
     const salt = rand(16), hash = await pbkdf2(pw, salt);
     const color = COLORS[Math.floor(Math.random() * COLORS.length)];
-    const r = await db.prepare('INSERT INTO users (username, name, color, pw_hash, pw_salt, created) VALUES (?, ?, ?, ?, ?, ?)').bind(username, name, color, hash, salt, NOW()).run();
+    const r = await db.prepare('INSERT INTO users (username, name, color, pw_hash, pw_salt, created, email) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(username, name, color, hash, salt, NOW(), email).run();
     await fail(db, 'signup:' + ip);   // counts sign-ups per address for the limit above
     const id = r.meta.last_row_id;
     const user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
-    return ok({ token: await newSession(db, id), user: publicUser(user) });
+    return ok({ token: await newSession(db, id), user: privateUser(user) });
   }
+  if (path === '/config' && req.method === 'GET') return ok({ emailReset: canEmail(env) });
   if (path === '/login' && req.method === 'POST') {
-    const username = clean(body.username, 40).toLowerCase().replace(/^@/, ''), pw = String(body.password || '');
+    const username = clean(body.username, 254).toLowerCase().replace(/^@/, ''), pw = String(body.password || '');
     if (await tooMany(db, 'login:' + username, 8, 900000) || await tooMany(db, 'loginip:' + ip, 30, 900000)) return E('Too many tries. Wait 15 minutes and try again.', 429);
-    const u = await db.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-    if (!u || !same(await pbkdf2(pw, u.pw_salt), u.pw_hash)) { await fail(db, 'login:' + username); await fail(db, 'loginip:' + ip); return E('Wrong username or password.', 401); }
-    return ok({ token: await newSession(db, u.id), user: publicUser(u) });
+    const u = await db.prepare(username.includes('@') ? 'SELECT * FROM users WHERE email = ?' : 'SELECT * FROM users WHERE username = ?').bind(username).first();
+    if (!u || !same(await pbkdf2(pw, u.pw_salt), u.pw_hash)) { await fail(db, 'login:' + username); await fail(db, 'loginip:' + ip); return E('Wrong username, email or password.', 401); }
+    return ok({ token: await newSession(db, u.id), user: privateUser(u) });
+  }
+  // ---- forgotten password: a 6-digit code and a link by email ----
+  if (path === '/forgot' && req.method === 'POST') {
+    if (!canEmail(env)) return E('Email reset isn’t switched on yet.', 503);
+    const who = clean(body.email, 254).toLowerCase().replace(/^@/, '');
+    if (!who) return E('Type your email.');
+    if (await tooMany(db, 'forgot:' + who, 3, 3600000) || await tooMany(db, 'forgotip:' + ip, 10, 3600000)) return E('Too many reset emails. Try again in an hour.', 429);
+    await fail(db, 'forgot:' + who); await fail(db, 'forgotip:' + ip);
+    const u = await db.prepare(who.includes('@') ? 'SELECT * FROM users WHERE email = ?' : 'SELECT * FROM users WHERE username = ?').bind(who).first();
+    if (u && u.email) {
+      const token = rand(24), code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+      await db.prepare('DELETE FROM resets WHERE user_id = ?').bind(u.id).run();
+      await db.prepare('INSERT INTO resets (token_hash, user_id, code_hash, expires) VALUES (?, ?, ?, ?)').bind(await sha256(token), u.id, await sha256(u.id + ':' + code), NOW() + 1800000).run();
+      const m = resetEmail(u.name, code, 'https://pulse.dailynoor.org/#reset/' + token);
+      try { await sendEmail(env, u.email, 'Your Pulse Stream reset code: ' + code, m.text, m.html); } catch { return E('Couldn’t send the email. Try again later.', 502); }
+    }
+    // Same answer whether or not the account exists, so emails can't be checked here.
+    return ok({ ok: true });
+  }
+  if (path === '/reset' && req.method === 'POST') {
+    const pw = String(body.password || '');
+    if (pw.length < 8 || pw.length > 200) return E('Passwords need at least 8 characters.');
+    let row = null;
+    if (body.token) row = await db.prepare('SELECT * FROM resets WHERE token_hash = ?').bind(await sha256(String(body.token))).first();
+    else {
+      const who = clean(body.email, 254).toLowerCase();
+      const u = await db.prepare(who.includes('@') ? 'SELECT * FROM users WHERE email = ?' : 'SELECT * FROM users WHERE username = ?').bind(who).first();
+      if (u) {
+        row = await db.prepare('SELECT * FROM resets WHERE user_id = ?').bind(u.id).first();
+        if (row && (row.tries >= 5 || !same(await sha256(u.id + ':' + String(body.code || '').trim()), row.code_hash))) {
+          await db.prepare('UPDATE resets SET tries = tries + 1 WHERE token_hash = ?').bind(row.token_hash).run();
+          return E(row.tries >= 4 ? 'Too many wrong codes. Ask for a new email.' : 'That code isn’t right.', 400);
+        }
+      }
+    }
+    if (!row || row.expires < NOW()) return E('This reset has expired. Ask for a new email.', 400);
+    const salt = rand(16), hash = await pbkdf2(pw, salt);
+    await db.batch([db.prepare('UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?').bind(hash, salt, row.user_id), db.prepare('DELETE FROM resets WHERE user_id = ?').bind(row.user_id), db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(row.user_id)]);
+    const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(row.user_id).first();
+    return ok({ token: await newSession(db, u.id), user: privateUser(u) });
   }
 
   const user = await me(req, db);
@@ -196,18 +268,29 @@ async function handle(req, env) {
 
   if (path === '/me') {
     if (!user) return need();
-    if (req.method === 'GET') return ok({ user: publicUser(user), ...(await counts(db, user.id)), likes: await blob(db, 'likes', user.id), artists: await blob(db, 'artists', user.id) });
+    if (req.method === 'GET') return ok({ user: privateUser(user), ...(await counts(db, user.id)), likes: await blob(db, 'likes', user.id), artists: await blob(db, 'artists', user.id) });
     if (req.method === 'PATCH') {
       const name = body.name != null ? clean(body.name, 40) : user.name, bio = body.bio != null ? clean(body.bio, 160) : user.bio;
       const color = COLORS.includes(body.color) ? body.color : user.color, pub = body.public != null ? (body.public ? 1 : 0) : user.public;
       await db.prepare('UPDATE users SET name = ?, bio = ?, color = ?, public = ? WHERE id = ?').bind(name || user.username, bio, color, pub, user.id).run();
-      return ok({ user: publicUser({ ...user, name: name || user.username, bio, color, public: pub }) });
+      return ok({ user: privateUser({ ...user, name: name || user.username, bio, color, public: pub }) });
     }
     if (req.method === 'DELETE') {
+      await db.prepare('DELETE FROM resets WHERE user_id = ?').bind(user.id).run();
       await db.batch(['DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
         .map((q) => { const st = db.prepare(q); return q.includes('OR') ? st.bind(user.id, user.id) : st.bind(user.id); }));
       return ok({ ok: true });
     }
+  }
+  if (path === '/me/email' && req.method === 'PUT') {   // add or change the email; needs the password
+    if (!user) return need();
+    if (await tooMany(db, 'email:' + user.id, 10, 3600000)) return E('Too many tries. Wait a while.', 429);
+    if (!same(await pbkdf2(String(body.password || ''), user.pw_salt), user.pw_hash)) { await fail(db, 'email:' + user.id); return E('Wrong password.', 400); }
+    const email = body.email ? normEmail(body.email) : null;
+    if (email && !EMAIL_RE.test(email)) return E('That email doesn’t look right.');
+    if (email && await db.prepare('SELECT 1 FROM users WHERE email = ? AND id != ?').bind(email, user.id).first()) return E('That email is used by another account.', 409);
+    await db.prepare('UPDATE users SET email = ? WHERE id = ?').bind(email, user.id).run();
+    return ok({ user: privateUser({ ...user, email }) });
   }
   if ((path === '/me/likes' || path === '/me/artists') && req.method === 'PUT') {
     if (!user) return need();

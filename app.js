@@ -1218,6 +1218,7 @@ function readHash() {
   if (state.view === 'islam') state.islamSub = sub || null;
   if (state.view === 'music') { if (sub !== 'genre') state.genreOpen = null; else if (!state.genreOpen) history.replaceState(null, '', '#music'); }
   if (state.view === 'library' && sub !== 'playlist') state.openPlaylist = null;
+  if (view === 'reset') { state.resetToken = /^[0-9a-f]{48}$/.test(sub || '') ? sub : null; state.authMode = state.resetToken ? 'newpass' : 'forgot'; state.view = 'account'; history.replaceState(null, '', '#account'); return; }
   if (state.view === 'user') { const n = decodeURIComponent(sub || '').toLowerCase(); if (n) { if (state.profile?.name !== n) state.profile = { name: n }; } else history.replaceState(null, '', '#account'); }
   if (state.view === 'artist' && !state.artist) { const n = decodeURIComponent(sub || ''); if (n) state.artist = { name: n }; else history.replaceState(null, '', '#home'); }
   if (state.view === 'library' && sub === 'playlist' && !state.openPlaylist) { history.replaceState(null, '', '#library'); }
@@ -2342,6 +2343,7 @@ async function renderAccount() {
     <div class="artist-tabs" role="tablist">${[['feed', 'Activity'], ['people', 'Find people'], ['privacy', 'Account']].map(([k, l]) => `<button role="tab" aria-selected="${state.accTab === k}" class="${state.accTab === k ? 'on' : ''}" data-act="acc-tab" data-tab="${k}">${l}</button>`).join('')}</div>
     <div id="accBody" style="padding-top:8px">${skeletonList(4)}</div>`;
   api('/me').then((d) => { state.me = d.user; save('me', d.user); const c = $('#myCounts'); if (c) c.innerHTML = `<button data-act="user-list" data-u="${esc(me.username)}" data-kind="followers"><b>${d.followers}</b> follower${d.followers === 1 ? '' : 's'}</button><button data-act="user-list" data-u="${esc(me.username)}" data-kind="following"><b>${d.following}</b> following</button>`; }).catch(() => {});
+  if (!me.email) $('.profile-btns')?.insertAdjacentHTML('afterend', `<button class="email-nudge" data-act="acc-email">${ICON.info}<span><b>Add your email</b><small>So you can reset your password if you forget it</small></span>${ICON.chev}</button>`);
   renderAccTab();
 }
 async function renderAccTab() {
@@ -2371,6 +2373,8 @@ async function renderAccTab() {
     const me = state.me;
     body.innerHTML = `<div class="setting-row"><div><b>Public activity</b><div class="item-sub">Let people see your likes, followed artists and activity. Your name and @username are always visible.</div></div>
         <button class="switch ${me.public ? 'on' : ''}" data-act="acc-public" role="switch" aria-checked="${!!me.public}" aria-label="Public activity"><i></i></button></div>
+      <div class="setting-row"><div><b>Email</b><div class="item-sub">${me.email ? esc(me.email) + ' · only used to reset your password' : 'Add an email so you can reset your password if you forget it.'}</div></div>
+        <button class="btn" data-act="acc-email">${me.email ? 'Change' : 'Add email'}</button></div>
       <div class="setting-row"><div><b>Synced</b><div class="item-sub">${likedSongs().length} liked songs, ${likedEpisodes().length} liked episodes and ${state.artistsFollowed.length} artists are saved to your account, so they appear on any phone you sign in on.</div></div></div>
       <button class="btn" style="margin-top:12px" data-act="acc-signout">Sign out</button>
       <button class="btn danger-btn" style="margin-top:12px" data-act="acc-delete">Delete my account</button>`;
@@ -2386,32 +2390,87 @@ async function markFollowButtons() {
   } catch { /* offline */ }
 }
 function renderSignIn() {
-  const up = state.authMode === 'signup';
-  main.innerHTML = `<div class="header"><h1 class="h-wide">${up ? 'Create account' : 'Sign in'}</h1></div>
-    <div class="auth">
-      <p class="item-sub" style="margin:0 0 14px">Sign in to follow friends, see what they like, share your profile, and keep your likes and artists on every phone.</p>
-      <div class="chips" role="tablist"><button class="chip ${up ? '' : 'active'}" data-act="auth-mode" data-mode="signin">Sign in</button><button class="chip ${up ? 'active' : ''}" data-act="auth-mode" data-mode="signup">Create account</button></div>
+  const mode = state.authMode;   // signin | signup | forgot | code | newpass
+  const remembered = load('lastLogin', '');
+  const titles = { signin: 'Sign in', signup: 'Create account', forgot: 'Reset password', code: 'Reset password', newpass: 'New password' };
+  let form = '';
+  if (mode === 'signin' || mode === 'signup') {
+    const up = mode === 'signup';
+    form = `<div class="chips" role="tablist"><button class="chip ${up ? '' : 'active'}" data-act="auth-mode" data-mode="signin">Sign in</button><button class="chip ${up ? 'active' : ''}" data-act="auth-mode" data-mode="signup">Create account</button></div>
       <form id="authForm" autocomplete="on">
-        <label class="field-label">Username<input class="field" name="username" autocomplete="username" required minlength="3" maxlength="20" ${up ? 'pattern="[A-Za-z0-9_.]{3,20}"' : ''} autocapitalize="none" spellcheck="false" placeholder="${up ? 'letters, numbers, _ or .' : '@username'}"></label>
-        ${up ? '<label class="field-label">Your name<input class="field" name="name" autocomplete="name" maxlength="40" placeholder="How friends will see you"></label>' : ''}
+        ${up ? `<label class="field-label">Email<input class="field" name="email" type="email" autocomplete="email" required maxlength="254" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com"></label>
+        <label class="field-label">Username<input class="field" name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocapitalize="none" spellcheck="false" placeholder="letters, numbers, _ or ."></label>
+        <label class="field-label">Your name<input class="field" name="name" autocomplete="name" maxlength="40" placeholder="How friends will see you"></label>`
+        : `<label class="field-label">Email or username<input class="field" name="username" autocomplete="username" required maxlength="254" autocapitalize="none" spellcheck="false" value="${esc(remembered)}" placeholder="you@example.com or @username"></label>`}
         <label class="field-label">Password<input class="field" name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="${up ? 8 : 1}" placeholder="${up ? 'At least 8 characters' : ''}"></label>
+        <label class="check-row"><input type="checkbox" name="remember" ${load('rememberLogin', true) ? 'checked' : ''}> Remember my email on this phone</label>
         <div class="auth-err" id="authErr" role="alert"></div>
         <button class="btn btn-solid auth-go" type="submit">${up ? 'Create account' : 'Sign in'}</button>
       </form>
-      ${up ? '<p class="item-sub" style="margin-top:12px">There’s no email on accounts, so keep your password somewhere safe: it can’t be reset.</p>' : ''}
-    </div>`;
+      ${up ? '<p class="item-sub" style="margin-top:12px">Your email is only used to reset your password. Nobody else sees it.</p>' : '<button class="more forgot-link" data-act="auth-mode" data-mode="forgot">Forgot password?</button>'}`;
+  } else if (mode === 'forgot') {
+    form = `<p class="item-sub">Type the email on your account. We’ll send a 6-digit code and a link to choose a new password.</p>
+      <form id="authForm"><label class="field-label">Email<input class="field" name="email" type="email" autocomplete="email" required inputmode="email" autocapitalize="none" value="${esc(remembered.includes('@') ? remembered : '')}"></label>
+      <div class="auth-err" id="authErr" role="alert"></div><button class="btn btn-solid auth-go" type="submit">Send reset email</button></form>
+      <button class="more forgot-link" data-act="auth-mode" data-mode="signin">Back to sign in</button>`;
+  } else if (mode === 'code') {
+    form = `<p class="item-sub">We sent a code to <b>${esc(state.resetEmail || '')}</b>. It works for 30 minutes. Check spam if you don’t see it.</p>
+      <form id="authForm"><label class="field-label">6-digit code<input class="field code-field" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <label class="field-label">New password<input class="field" name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></label>
+      <div class="auth-err" id="authErr" role="alert"></div><button class="btn btn-solid auth-go" type="submit">Save new password</button></form>
+      <button class="more forgot-link" data-act="auth-mode" data-mode="forgot">Send another email</button>`;
+  } else {
+    form = `<p class="item-sub">Choose a new password for your account.</p>
+      <form id="authForm"><input type="hidden" name="username" autocomplete="username" value="${esc(remembered)}">
+      <label class="field-label">New password<input class="field" name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></label>
+      <div class="auth-err" id="authErr" role="alert"></div><button class="btn btn-solid auth-go" type="submit">Save new password</button></form>`;
+  }
+  main.innerHTML = `<div class="header"><h1 class="h-wide">${titles[mode]}</h1></div>
+    <div class="auth">${mode === 'signin' || mode === 'signup' ? '<p class="item-sub" style="margin:0 0 14px">Sign in to follow friends, see what they like, share your profile, and keep your likes and artists on every phone.</p>' : ''}${form}</div>`;
   $('#authForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target), btn = $('.auth-go'), err = $('#authErr');
     btn.disabled = true; err.textContent = '';
     try {
-      const d = await api(up ? '/signup' : '/login', { method: 'POST', body: { username: String(f.get('username') || '').trim().toLowerCase(), name: f.get('name') || undefined, password: f.get('password') } });
+      if (mode === 'forgot') {
+        const email = String(f.get('email') || '').trim().toLowerCase();
+        await api('/forgot', { method: 'POST', body: { email } });
+        state.resetEmail = email; state.authMode = 'code'; renderSignIn(); return;
+      }
+      let d;
+      if (mode === 'code') d = await api('/reset', { method: 'POST', body: { email: state.resetEmail, code: String(f.get('code') || '').trim(), password: f.get('password') } });
+      else if (mode === 'newpass') d = await api('/reset', { method: 'POST', body: { token: state.resetToken, password: f.get('password') } });
+      else {
+        const up = mode === 'signup';
+        const ident = String(f.get(up ? 'email' : 'username') || '').trim().toLowerCase();
+        d = await api(up ? '/signup' : '/login', { method: 'POST', body: { username: up ? String(f.get('username') || '').trim().toLowerCase() : ident, email: up ? ident : undefined, name: f.get('name') || undefined, password: f.get('password') } });
+        const remember = !!f.get('remember');
+        save('rememberLogin', remember); save('lastLogin', remember ? ident : '');
+      }
       setSession(d.token, d.user);
+      state.resetToken = null;
       await mergeFromAccount().catch(() => {});
-      toast(up ? `Welcome, ${d.user.name}` : `Signed in as @${d.user.username}`);
-      state.accTab = up ? 'people' : 'feed';
+      toast(mode === 'signup' ? `Welcome, ${d.user.name}` : mode === 'signin' ? `Signed in as @${d.user.username}` : 'Password changed · you’re signed in');
+      state.accTab = mode === 'signup' ? 'people' : 'feed';
       renderAccount();
     } catch (x) { err.textContent = x.message; btn.disabled = false; }
+  });
+}
+function editEmail() {
+  const me = state.me;
+  openSheet(me.email ? 'Change email' : 'Add email', `<form id="emailForm"><p class="item-sub">Used only to reset your password. Nobody else sees it.</p>
+    <label class="field-label">Email<input class="field" name="email" type="email" autocomplete="email" required value="${esc(me.email || '')}" inputmode="email" autocapitalize="none"></label>
+    <label class="field-label">Your password<input class="field" name="password" type="password" autocomplete="current-password" required></label>
+    <div class="auth-err" id="emailErr" role="alert"></div><button class="btn btn-solid" type="submit">Save email</button></form>`);
+  $('#emailForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try {
+      const d = await api('/me/email', { method: 'PUT', body: { email: f.get('email'), password: f.get('password') } });
+      state.me = d.user; save('me', d.user);
+      if (load('rememberLogin', true)) save('lastLogin', d.user.email);
+      closeSheet(); toast('Email saved'); renderAccTab();
+    } catch (x) { $('#emailErr').textContent = x.message; }
   });
 }
 async function renderUser() {
@@ -2609,6 +2668,7 @@ document.addEventListener('click', (e) => {
     case 'acc-tab': state.accTab = el.dataset.tab; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.accTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderAccTab(); break;
     case 'profile-tab': state.profileTab = el.dataset.tab; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.profileTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderProfileTab(); break;
     case 'acc-edit': editProfile(); break;
+    case 'acc-email': editEmail(); break;
     case 'acc-public': {
       const on = !state.me.public;
       api('/me', { method: 'PATCH', body: { public: on } }).then((d) => { state.me = d.user; save('me', d.user); renderAccTab(); toast(on ? 'Your activity is public' : 'Your activity is private'); }, (x) => toast(x.message));

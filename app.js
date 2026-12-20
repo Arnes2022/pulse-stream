@@ -1194,7 +1194,7 @@ function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
-const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist'];
+const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -1204,6 +1204,12 @@ function go(view, extra = {}) {
 function readHash() {
   const [view, sub] = location.hash.slice(1).split('/');
   state.view = view || 'home';
+  if (view === 'play') {                       // a shared link: #play/<packed track>[/<seconds>]
+    const t = unpackTrack(sub);
+    if (t) { state.sharedTrack = t; state.sharedAt = Number(location.hash.split('/')[2]) || 0; state.view = 'shared'; }
+    else { state.view = 'home'; history.replaceState(null, '', '#home'); }
+    return;
+  }
   if (state.view === 'podcasts' && sub !== 'show') state.podShow = null;
   if (state.view === 'podcasts' && sub === 'show' && !state.podShow) { history.replaceState(null, '', '#podcasts'); }
   if (state.view === 'islam') state.islamSub = sub || null;
@@ -1223,7 +1229,7 @@ function render() {
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
   document.body.classList.remove('lyrics-open');
-  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist })[v]();
+  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared })[v]();
 }
 
 const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
@@ -2037,14 +2043,60 @@ function showNowMenu() {
       ${!live ? opt('lyrics-full', ICON.expand, ep ? 'Episode notes' : t.kind === 'quran' ? 'Surah text, full screen' : 'Lyrics, full screen') : ''}
     </div>`);
 }
-async function shareTrack(t) {
-  if (!t) return;
-  const text = `${t.title} · ${t.artist}`;
-  const url = location.origin + location.pathname;
+/* ---------- share links that open the same song or episode ---------- */
+// The link carries the track itself, so it plays on any phone without accounts or a server.
+const b64url = (str) => btoa(String.fromCharCode(...new TextEncoder().encode(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64url = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
+function packTrack(t) {
+  const keep = { k: t.kind, i: t.id, n: t.title, a: t.artist, p: t.art && !/^(blob:|data:)/.test(t.art) ? new URL(t.art, location.href).href : undefined, s: t.src, d: Math.round(t.duration || 0) || undefined,
+    pv: t.preview || undefined, fd: Math.round(t.fullDuration || 0) || undefined, ap: t.appleId || undefined, al: t.album || undefined, lv: t.live || undefined,
+    sh: t.show ? { id: t.show.id, title: t.show.title, art: t.show.art, feedUrl: t.show.feedUrl } : undefined, tr: t.transcript, ln: t.link, dt: t.date,
+    su: t.surah, ar: t.arName, co: t.country, cd: t.codec };
+  return b64url(JSON.stringify(keep));
+}
+function unpackTrack(s) {
   try {
-    if (navigator.share) await navigator.share({ title: t.title, text: `Listening to ${text} on ${APP_NAME}`, url });
-    else { await navigator.clipboard.writeText(`${text} · ${url}`); toast('Copied to share'); }
+    const o = JSON.parse(unb64url(decodeURIComponent(s || '')));
+    if (!o || !o.s || !/^https:\/\//.test(o.s) || !['song', 'episode', 'quran', 'radio'].includes(o.k)) return null;
+    return { kind: o.k, id: String(o.i || 'shared-' + hashId(o.s)), title: String(o.n || 'Shared'), artist: String(o.a || ''), art: /^https:\/\//.test(o.p || '') ? o.p : '', src: o.s,
+      duration: o.d || 0, preview: !!o.pv, fullDuration: o.fd || 0, appleId: o.ap, album: o.al, live: !!o.lv, show: o.sh, transcript: o.tr, link: o.ln, date: o.dt,
+      surah: o.su, arName: o.ar, country: o.co, codec: o.cd, description: '' };
+  } catch { return null; }
+}
+function shareLink(t, at = 0) {
+  return 'https://pulse.dailynoor.org/#play/' + packTrack(t) + (at > 10 ? '/' + Math.floor(at) : '');
+}
+async function shareTrack(t, { copyOnly = false } = {}) {
+  if (!t) return;
+  if (t.kind === 'file') { toast('Music files from your phone can’t be shared'); return; }
+  const at = current()?.id === t.id && t.kind === 'episode' ? P.time() : 0;
+  const url = shareLink(t, at);
+  const what = t.kind === 'episode' ? 'episode' : t.kind === 'radio' ? 'station' : t.kind === 'quran' ? 'recitation' : 'song';
+  const text = `Listen to this ${what}: ${t.title} · ${t.artist}${at > 10 ? ` (from ${fmt(at)})` : ''}`;
+  try {
+    if (!copyOnly && navigator.share) await navigator.share({ title: t.title, text, url });
+    else { await navigator.clipboard.writeText(copyOnly ? url : `${text}\n${url}`); toast(at > 10 ? `Link copied · starts at ${fmt(at)}` : 'Link copied'); }
   } catch { /* closed */ }
+}
+function renderShared() {
+  const t = state.sharedTrack;
+  if (!t) return go('home');
+  const at = state.sharedAt || 0;
+  const what = t.kind === 'episode' ? 'Episode' : t.kind === 'radio' ? 'Live station' : t.kind === 'quran' ? 'Quran recitation' : 'Song';
+  lists.shared = [t];
+  main.innerHTML = `<div class="shared">
+    <div class="shared-tag">${ICON.share2} Shared with you</div>
+    <div class="shared-cover">${t.art ? `<img src="${esc(t.art)}" alt="">` : `<span class="np-cover-ph">${ICON.music}</span>`}</div>
+    <div class="eyebrow" style="margin-top:18px">${what}${t.date ? ' · ' + new Date(t.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}</div>
+    <h1 class="shared-title">${esc(t.title)}</h1>
+    <div class="shared-artist">${esc(t.artist)}</div>
+    <button class="pill-play shared-play" data-act="shared-play">${ICON.play} ${at > 10 ? 'Play from ' + fmt(at) : 'Play'}</button>
+    <div class="shared-more">
+      ${t.kind === 'episode' && t.show ? `<button class="btn" data-act="shared-show">${ICON.show} Go to show</button>` : ''}
+      ${t.kind === 'song' ? `<button class="btn" data-act="artist-open" data-name="${esc(mainArtist(t.artist))}">${ICON.user} Go to artist</button>` : ''}
+      ${canLike(t) ? `<button class="btn heart ${isLiked(t) ? 'on' : ''}" data-act="like" data-list="shared" data-i="0" data-like-id="${esc(t.id)}">${ICON.heart} Like</button>` : ''}
+    </div>
+    <button class="more" style="margin-top:22px" data-act="go-home">Explore ${APP_NAME}</button></div>`;
 }
 
 /* ---------- artist pages (Deezer: photo, fans, top songs, albums, similar artists) ---------- */
@@ -2334,6 +2386,13 @@ document.addEventListener('click', (e) => {
     case 'sleep-set': setSleep(el.dataset.mode, +el.dataset.m); closeSheet(); break;
     case 'menu': if (list && list[i]) songMenu(list[i]); break;
     case 'artist-open': openArtist(el.dataset.name, el.dataset.id); break;
+    case 'shared-play': {
+      const t = state.sharedTrack; if (!t) break;
+      if (state.sharedAt > 10 && t.kind === 'episode') { state.progress[t.id] = { t: state.sharedAt, d: t.duration || state.sharedAt + 60, at: Date.now(), track: t }; save('progress', state.progress); }
+      state.context = 'Shared with you'; setQueue([t], 0); history.replaceState(null, '', '#home'); go('now'); break;
+    }
+    case 'shared-show': { const t = state.sharedTrack; if (t?.show) goToShow(t); break; }
+    case 'go-home': go('home'); break;
     case 'artist-tab': state.artistTab = el.dataset.tab; state.artistAlbum = null; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.artistTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderArtistTab(); break;
     case 'artist-follow': closeSheet(); followArtist(); break;
     case 'artist-menu': artistMenu(); break;
@@ -2368,8 +2427,7 @@ document.addEventListener('click', (e) => {
     case 'ep-share': { const t = state.pendingTrack; closeSheet(); shareTrack(t); break; }
     case 'ep-link': {
       const t = state.pendingTrack; closeSheet();
-      const link = t?.link || t?.src;
-      if (link) navigator.clipboard.writeText(link).then(() => toast('Link copied'), () => toast('Couldn’t copy the link'));
+      if (t) shareTrack(t, { copyOnly: true });
       break;
     }
     case 'menu-next': queueNext(state.pendingTrack); closeSheet(); if (state.view === 'now') renderNow(); break;

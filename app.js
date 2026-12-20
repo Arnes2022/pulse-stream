@@ -30,6 +30,7 @@ const ICON = {
   heartFill: '<svg viewBox="0 0 24 24" class="hf"><path fill="currentColor" d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
   eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
@@ -2296,7 +2297,7 @@ async function api(path, { method = 'GET', body } = {}) {
   if (!r.ok) throw new Error(d.error || 'Something went wrong. Check your connection.');
   return d;
 }
-const avatar = (u, size = '') => `<span class="avatar ${size}" style="background:${/^#[0-9a-f]{6}$/i.test(u?.color || '') ? u.color : '#10B981'}">${esc((u?.name || u?.username || '?').trim().charAt(0).toUpperCase())}</span>`;
+const avatar = (u, size = '') => u?.avatar && /^https:\/\/pulse-api\.dailynoor\.org\/avatar\//.test(u.avatar) ? `<img class="avatar ${size}" src="${esc(u.avatar)}" alt="" loading="lazy">` : `<span class="avatar ${size}" style="background:${/^#[0-9a-f]{6}$/i.test(u?.color || '') ? u.color : '#10B981'}">${esc((u?.name || u?.username || '?').trim().charAt(0).toUpperCase())}</span>`;
 const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : m < 10080 ? Math.round(m / 1440) + 'd' : new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 function setSession(token, user) { state.token = token; state.me = user; save('token', token); save('me', user); }
 function signOutLocal() { state.authMode = 'signin'; state.token = ''; state.me = null; save('token', ''); save('me', null); }
@@ -2343,7 +2344,7 @@ async function renderAccount() {
   if (!state.me) return renderSignIn();
   const me = state.me;
   main.innerHTML = `<div class="header"><h1 class="h-wide">Profile</h1><button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></div>
-    <div class="profile-head">${avatar(me, 'xl')}<div class="profile-info"><div class="profile-name">${esc(me.name)}</div><div class="item-sub">@${esc(me.username)}</div>
+    <div class="profile-head"><button class="pic-tap" data-act="pic-tap" aria-label="Change profile picture">${avatar(me, 'xl')}<i>${ICON.camera}</i></button><div class="profile-info"><div class="profile-name">${esc(me.name)}</div><div class="item-sub">@${esc(me.username)}</div>
       ${me.bio ? `<div class="profile-bio">${esc(me.bio)}</div>` : ''}
       <div class="profile-counts" id="myCounts"><button data-act="user-list" data-u="${esc(me.username)}" data-kind="followers"><b>–</b> followers</button><button data-act="user-list" data-u="${esc(me.username)}" data-kind="following"><b>–</b> following</button></div></div></div>
     <div class="profile-btns"><button class="btn" data-act="acc-edit">${ICON.edit} Edit profile</button><button class="btn" data-act="user-share" data-u="${esc(me.username)}">${ICON.share2} Share profile</button><button class="btn" data-act="user-open" data-u="${esc(me.username)}">${ICON.user} View as others</button></div>
@@ -2546,14 +2547,39 @@ async function showUserList(u, kind) {
     markFollowButtons();
   } catch (e) { const box = $('#ulist'); if (box) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
+// Profile picture: cropped to a square and shrunk on the phone (about 30 KB), then saved to the account.
+async function uploadPicture(file) {
+  if (!/^image\//.test(file.type) && !/\.(heic|heif|jpe?g|png|webp|gif)$/i.test(file.name)) { toast('Choose a photo'); return; }
+  try {
+    toast('Saving picture…');
+    const url = URL.createObjectURL(file);
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('This photo type can’t be read here. Try a JPEG or PNG.')); i.src = url; });
+    const side = Math.min(im.naturalWidth, im.naturalHeight), size = 320;
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'); g.fillStyle = '#121315'; g.fillRect(0, 0, size, size);
+    g.drawImage(im, (im.naturalWidth - side) / 2, (im.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    URL.revokeObjectURL(url);
+    let q = 0.86, data = c.toDataURL('image/jpeg', q);
+    while (data.length > 190000 && q > 0.4) { q -= 0.12; data = c.toDataURL('image/jpeg', q); }
+    const d = await api('/me/avatar', { method: 'PUT', body: { image: data } });
+    state.me = d.user; save('me', d.user);
+    const pv = $('#picPreview'); if (pv) pv.innerHTML = avatar(d.user, 'xl');
+    toast('Profile picture saved');
+    if (state.view === 'account') { closeSheet(); renderAccount(); }
+  } catch (x) { toast(x.message); }
+}
 function editProfile() {
   const me = state.me;
   const colors = ['#10B981', '#E3C26B', '#6C8CF5', '#F26D6D', '#B57CF2', '#F2A65A', '#3CC6D8', '#E06AB0'];
-  openSheet('Edit profile', `<form id="editForm">
+  openSheet('Edit profile', `<div class="pic-edit"><span id="picPreview">${avatar(me, 'xl')}</span><div>
+      <label class="btn btn-solid pic-btn">${ICON.camera} ${me.avatar ? 'Change picture' : 'Add picture'}<input type="file" accept="image/*" id="picFile" hidden></label>
+      ${me.avatar ? `<button class="btn" type="button" data-act="pic-remove">${ICON.trash} Remove</button>` : ''}</div></div>
+    <form id="editForm">
     <label class="field-label">Name<input class="field" name="name" maxlength="40" value="${esc(me.name)}"></label>
     <label class="field-label">Bio<input class="field" name="bio" maxlength="160" value="${esc(me.bio || '')}" placeholder="A few words about you"></label>
     <div class="field-label">Colour</div><div class="color-pick">${colors.map((c) => `<label><input type="radio" name="color" value="${c}" ${c === me.color ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div>
     <button class="btn btn-solid" type="submit" style="margin-top:14px">Save</button></form>`);
+  $('#picFile').addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) uploadPicture(f); });
   $('#editForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -2776,6 +2802,8 @@ document.addEventListener('click', (e) => {
     case 'profile-tab': state.profileTab = el.dataset.tab; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.profileTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderProfileTab(); break;
     case 'acc-edit': editProfile(); break;
     case 'acc-email': editEmail(); break;
+    case 'pic-remove': api('/me/avatar', { method: 'DELETE' }).then((d) => { state.me = d.user; save('me', d.user); closeSheet(); toast('Picture removed'); renderAccount(); }, (x) => toast(x.message)); break;
+    case 'pic-tap': if (state.me) editProfile(); break;
     case 'mgr-user': if (lists.mgr?.[i]) managerUserSheet(lists.mgr[i]); break;
     case 'mgr-view': case 'mgr-reset': case 'mgr-signout': case 'mgr-temp': case 'mgr-temp-yes': case 'mgr-copy': case 'mgr-block': case 'mgr-delete': case 'mgr-delete-yes': mgrAction(act); break;
     case 'mgr-export': mgrExport(); break;

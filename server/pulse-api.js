@@ -19,6 +19,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS activity_user ON activity (user_id, created)`,
   `CREATE TABLE IF NOT EXISTS fails (key TEXT, at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, code_hash TEXT, expires INTEGER, tries INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS avatars (user_id INTEGER PRIMARY KEY, data TEXT, updated INTEGER)`,
   `CREATE TABLE IF NOT EXISTS shorts (id TEXT PRIMARY KEY, hash TEXT UNIQUE, data TEXT, created INTEGER, hits INTEGER DEFAULT 0)`,
 ];
 
@@ -41,7 +42,8 @@ const json = (data, status, origin) => new Response(JSON.stringify(data), { stat
 
 const privateUser = (u, env) => u && ({ ...publicUser(u), email: u.email || '', isAdmin: !!env && isAdmin(env, u) });
 const isAdmin = (env, u) => !!u && String(env.ADMIN_USERS || '').toLowerCase().split(/[\s,]+/).filter(Boolean).includes(u.username);
-const publicUser = (u) => u && ({ username: u.username, name: u.name, bio: u.bio || '', color: u.color, public: !!u.public, created: u.created });
+const avatarUrl = (u) => (u && u.avatar_v ? `https://pulse-api.dailynoor.org/avatar/${u.username}?v=${u.avatar_v}` : '');
+const publicUser = (u) => u && ({ username: u.username, name: u.name, bio: u.bio || '', color: u.color, public: !!u.public, created: u.created, avatar: avatarUrl(u) });
 
 let schemaReady = false;
 async function ensureSchema(db) {
@@ -49,6 +51,7 @@ async function ensureSchema(db) {
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
   try { await db.prepare('ALTER TABLE users ADD COLUMN email TEXT').run(); } catch { /* already there */ }
   try { await db.prepare('ALTER TABLE users ADD COLUMN blocked INTEGER DEFAULT 0').run(); } catch { /* already there */ }
+  try { await db.prepare('ALTER TABLE users ADD COLUMN avatar_v INTEGER').run(); } catch { /* already there */ }
   await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email)').run();
   schemaReady = true;
 }
@@ -113,7 +116,7 @@ const blob = async (db, table, id) => { const r = await db.prepare(`SELECT data 
 async function addActivity(db, userId, type, data) {
   await db.prepare('INSERT INTO activity (user_id, type, data, created) VALUES (?, ?, ?, ?)').bind(userId, type, JSON.stringify(data), NOW()).run();
 }
-const feedRow = (r) => ({ id: r.id, type: r.type, at: r.created, user: { username: r.username, name: r.name, color: r.color }, data: (() => { try { return JSON.parse(r.data); } catch { return {}; } })() });
+const feedRow = (r) => ({ id: r.id, type: r.type, at: r.created, user: { username: r.username, name: r.name, color: r.color, avatar: avatarUrl(r) }, data: (() => { try { return JSON.parse(r.data); } catch { return {}; } })() });
 
 // A track as it may be stored or shown to others: only plain fields, http(s) links.
 function slimItem(t) {
@@ -155,6 +158,14 @@ async function handle(req, env) {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors(origin) });
   {
     const u = new URL(req.url);
+    const av = req.method === 'GET' && u.pathname.match(/^\/avatar\/([a-z0-9_.]{3,20})$/);
+    if (av) {
+      await ensureSchema(env.DB);
+      const row = await env.DB.prepare('SELECT a.data FROM avatars a JOIN users u ON u.id = a.user_id WHERE u.username = ? AND IFNULL(u.blocked, 0) = 0').bind(av[1]).first();
+      if (!row) return new Response('Not found', { status: 404 });
+      const bin = Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0));
+      return new Response(bin, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', 'Access-Control-Allow-Origin': '*' } });
+    }
     if (req.method === 'GET' && (u.hostname === 'ps.dailynoor.org' || u.pathname.startsWith('/s/'))) {
       await ensureSchema(env.DB);
       const id = u.hostname === 'ps.dailynoor.org' ? u.pathname.slice(1) : u.pathname.slice(3);
@@ -280,10 +291,28 @@ async function handle(req, env) {
     }
     if (req.method === 'DELETE') {
       await db.prepare('DELETE FROM resets WHERE user_id = ?').bind(user.id).run();
+      await db.prepare('DELETE FROM avatars WHERE user_id = ?').bind(user.id).run();
       await db.batch(['DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
         .map((q) => { const st = db.prepare(q); return q.includes('OR') ? st.bind(user.id, user.id) : st.bind(user.id); }));
       return ok({ ok: true });
     }
+  }
+  if (path === '/me/avatar' && (req.method === 'PUT' || req.method === 'DELETE')) {
+    if (!user) return need();
+    if (req.method === 'DELETE') {
+      await db.batch([db.prepare('DELETE FROM avatars WHERE user_id = ?').bind(user.id), db.prepare('UPDATE users SET avatar_v = NULL WHERE id = ?').bind(user.id)]);
+      return ok({ user: privateUser({ ...user, avatar_v: null }, env) });
+    }
+    if (await tooMany(db, 'avatar:' + user.id, 30, 3600000)) return E('Too many changes. Try again later.', 429);
+    const m = String(body.image || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+    if (!m || m[1].length > 200000) return E('That picture couldn’t be used. Try another one.');
+    const head = atob(m[1].slice(0, 8));
+    if (head.charCodeAt(0) !== 0xFF || head.charCodeAt(1) !== 0xD8) return E('That picture couldn’t be used. Try another one.');
+    await fail(db, 'avatar:' + user.id);
+    const v = NOW();
+    await db.batch([db.prepare('INSERT INTO avatars (user_id, data, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated = excluded.updated').bind(user.id, m[1], v),
+      db.prepare('UPDATE users SET avatar_v = ? WHERE id = ?').bind(v, user.id)]);
+    return ok({ user: privateUser({ ...user, avatar_v: v }, env) });
   }
   if (path === '/me/email' && req.method === 'PUT') {   // add or change the email; needs the password
     if (!user) return need();
@@ -315,7 +344,7 @@ async function handle(req, env) {
   if (path === '/feed' && req.method === 'GET') {
     if (!user) return need();
     const before = Number(url.searchParams.get('before')) || NOW() + 1;
-    const rows = (await db.prepare(`SELECT a.*, u.username, u.name, u.color FROM activity a JOIN users u ON u.id = a.user_id
+    const rows = (await db.prepare(`SELECT a.*, u.username, u.name, u.color, u.avatar_v FROM activity a JOIN users u ON u.id = a.user_id
       WHERE (a.user_id IN (SELECT followee FROM follows WHERE follower = ?) AND u.public = 1 OR a.user_id = ?) AND a.created < ? ORDER BY a.created DESC LIMIT 60`).bind(user.id, user.id, before).all()).results;
     return ok({ items: rows.map(feedRow) });
   }
@@ -346,11 +375,11 @@ async function handle(req, env) {
     if (path === '/admin/users' && req.method === 'GET') {
       const qs = clean(url.searchParams.get('q'), 60).toLowerCase(), off = Math.max(0, Number(url.searchParams.get('offset')) || 0);
       const like = '%' + qs.replace(/[%_]/g, '') + '%';
-      const rows = (await db.prepare(`SELECT u.id, u.username, u.name, u.email, u.created, IFNULL(u.blocked, 0) AS blocked, u.public,
+      const rows = (await db.prepare(`SELECT u.id, u.username, u.name, u.email, u.created, IFNULL(u.blocked, 0) AS blocked, u.public, u.avatar_v,
           (SELECT COUNT(*) FROM follows WHERE followee = u.id) AS followers, (SELECT COUNT(*) FROM follows WHERE follower = u.id) AS following,
           (SELECT MAX(last) FROM sessions WHERE user_id = u.id) AS lastSeen, (SELECT COUNT(*) FROM sessions WHERE user_id = u.id) AS devices
         FROM users u WHERE ? = '' OR u.username LIKE ? OR lower(u.name) LIKE ? OR lower(IFNULL(u.email, '')) LIKE ? ORDER BY u.created DESC LIMIT 50 OFFSET ?`).bind(qs, like, like, like, off).all()).results;
-      return ok({ users: rows.map((r) => ({ ...r, id: undefined, admin: isAdmin(env, r) })) });
+      return ok({ users: rows.map((r) => ({ ...r, id: undefined, avatar: avatarUrl(r), admin: isAdmin(env, r) })) });
     }
     if (path === '/admin/export' && req.method === 'GET') {   // backup of accounts (no passwords) for the manager's own computer
       const rows = (await db.prepare(`SELECT u.username, u.name, u.email, u.bio, u.public, IFNULL(u.blocked, 0) AS blocked, u.created,
@@ -391,7 +420,7 @@ async function handle(req, env) {
       }
       if (!am[2] && req.method === 'DELETE') {
         if (selfOrAdmin) return E('Managers can’t be deleted here.');
-        await db.batch(['DELETE FROM resets WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
+        await db.batch(['DELETE FROM avatars WHERE user_id = ?', 'DELETE FROM resets WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
           .map((q) => { const st = db.prepare(q); return q.includes('OR') ? st.bind(t.id, t.id) : st.bind(t.id); }));
         return ok({ ok: true });
       }
@@ -408,7 +437,7 @@ async function handle(req, env) {
       const visible = self || target.public;
       const isFollowing = user && !self ? !!(await db.prepare('SELECT 1 FROM follows WHERE follower = ? AND followee = ?').bind(user.id, target.id).first()) : false;
       const followsYou = user && !self ? !!(await db.prepare('SELECT 1 FROM follows WHERE follower = ? AND followee = ?').bind(target.id, user.id).first()) : false;
-      const act = visible ? (await db.prepare('SELECT a.*, u.username, u.name, u.color FROM activity a JOIN users u ON u.id = a.user_id WHERE a.user_id = ? ORDER BY a.created DESC LIMIT 40').bind(target.id).all()).results.map(feedRow) : [];
+      const act = visible ? (await db.prepare('SELECT a.*, u.username, u.name, u.color, u.avatar_v FROM activity a JOIN users u ON u.id = a.user_id WHERE a.user_id = ? ORDER BY a.created DESC LIMIT 40').bind(target.id).all()).results.map(feedRow) : [];
       return ok({ user: publicUser(target), ...(await counts(db, target.id)), isFollowing, followsYou, self,
         likes: visible ? (await blob(db, 'likes', target.id)).slice(0, 200) : [], artists: visible ? await blob(db, 'artists', target.id) : [], activity: act });
     }
@@ -418,7 +447,7 @@ async function handle(req, env) {
       if (self) return E('You can’t follow yourself.');
       if (req.method === 'POST') {
         const r = await db.prepare('INSERT OR IGNORE INTO follows (follower, followee, created) VALUES (?, ?, ?)').bind(user.id, target.id, NOW()).run();
-        if (r.meta.changes) await addActivity(db, user.id, 'follow', { id: 'user-' + target.username, username: target.username, name: target.name, color: target.color });
+        if (r.meta.changes) await addActivity(db, user.id, 'follow', { id: 'user-' + target.username, username: target.username, name: target.name, color: target.color, avatar: avatarUrl(target) });
       } else if (req.method === 'DELETE') await db.prepare('DELETE FROM follows WHERE follower = ? AND followee = ?').bind(user.id, target.id).run();
       return ok({ ...(await counts(db, target.id)), isFollowing: req.method === 'POST' });
     }

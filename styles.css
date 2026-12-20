@@ -767,3 +767,10 @@ input[type=range]::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 4p
 .mgr-tag.red { background: rgba(242,109,109,.18); color: #F26D6D; }
 .temp-pw { font: 700 24px ui-monospace, Menlo, monospace; letter-spacing: 3px; background: var(--chip); padding: 14px; border-radius: 12px; text-align: center; margin: 10px 0 14px; user-select: all; }
 @media (max-width: 420px) { .mgr-stats { grid-template-columns: repeat(2, 1fr); } }
+img.avatar { object-fit: cover; background: var(--chip); }
+.pic-edit { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+.pic-edit > div { display: flex; flex-direction: column; gap: 8px; }
+.pic-btn { cursor: pointer; }
+.pic-tap { position: relative; padding: 0; border-radius: 50%; flex-shrink: 0; }
+.pic-tap i { position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--like); color: #0b0d0f; display: grid; place-items: center; border: 3px solid var(--bg); }
+.pic-tap i svg { width: 15px; height: 15px; }

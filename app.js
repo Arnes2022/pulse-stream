@@ -2128,7 +2128,7 @@ function fileGroups(kind) {
     }
   });
   // Show each merged person under the spelling used most (the fuller one on a tie).
-  map.forEach((g) => { if (g.names?.length) { const c = new Map(); g.names.forEach((n) => c.set(n, (c.get(n) || 0) + 1)); g.name = [...c.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0]; } });
+  map.forEach((g) => { const nm = (g.names || []).map((n) => String(n || '').trim()).filter((n) => /[\p{L}\p{N}]/u.test(n)); g.names = nm; if (!nm.length) g.name = g.name && /[\p{L}\p{N}]/u.test(g.name) ? g.name : (kind === 'talks' ? 'Unknown speaker' : 'Unknown'); if (nm.length) { const c = new Map(); g.names.forEach((n) => c.set(n, (c.get(n) || 0) + 1)); g.name = [...c.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0]; } });
   return [...map.values()].map((g) => ({ ...g, items: g.items.sort(kind === 'talks' ? (a, b) => coll.compare(a.album || '', b.album || '') || byOrder(a, b) : byOrder) })).sort((a, b) => coll.compare(a.name.replace(HONOR, ''), b.name.replace(HONOR, '')));
 }
 // Covers are rounded squares. Without a picture: a two-letter monogram on a colour gradient, with a small mark for the kind.

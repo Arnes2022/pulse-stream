@@ -2108,6 +2108,26 @@ function monogram(name) {
   const first = (x) => [...(x || '')].find((c) => /[\p{L}\p{N}]/u.test(c)) || '';
   return ((first(w[0]) + (w.length > 1 ? first(w[w.length - 1]) : '')).toUpperCase()) || '♪';
 }
+// Wide cards with a colourful "smoke" background made from the name (or the real cover), name on a glass strip.
+function smokeStyle(name) {
+  let h = 2166136261; for (const c of String(name)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const r = (n) => ((h >>> n) & 255) / 255;
+  const a = Math.round(r(0) * 360), b = (a + 40 + Math.round(r(8) * 80)) % 360, c = (a + 160 + Math.round(r(16) * 60)) % 360;
+  return `--a:${a};--b:${b};--c:${c};--x1:${15 + Math.round(r(4) * 30)}%;--y1:${20 + Math.round(r(12) * 30)}%;--x2:${55 + Math.round(r(20) * 30)}%;--y2:${25 + Math.round(r(24) * 40)}%`;
+}
+function mediaCard(g, kind, act, i, sub) {
+  const icon = kind === 'talks' ? ICON.mic : kind === 'quran' ? ICON.moon : kind === 'episodes' ? ICON.download : ICON.music;
+  return `<button class="mcard" data-act="${act}" data-i="${i}">
+    <span class="mcard-bg ${g.art ? 'photo' : 'smoke'}" style="${g.art ? '' : smokeStyle(g.name)}">${g.art ? `<img src="${esc(g.art)}" alt="" loading="lazy">` : ''}</span>
+    <span class="mcard-kind">${icon}</span>
+    <span class="mcard-bar"><b>${esc(g.name).replace(/-/g, '\u2011')}</b><small>${sub}</small></span></button>`;
+}
+function mediaHero(g, kind, label, sub, back, actions) {
+  return `<div class="mhero">
+    <span class="mcard-bg ${g.art ? 'photo' : 'smoke'}" style="${g.art ? '' : smokeStyle(g.name)}">${g.art ? `<img src="${esc(g.art)}" alt="">` : ''}</span>
+    <button class="round mhero-back" data-act="${back}" aria-label="Back">${ICON.back}</button>
+    <div class="mhero-text"><span class="mhero-label">${label}</span><h1>${esc(g.name).replace(/-/g, '\u2011')}</h1><p>${sub}</p><div class="mhero-actions">${actions}</div></div></div>`;
+}
 function groupCover(g, kind = '') {
   if (g.art) return `<img class="fg-cover" src="${esc(g.art)}" alt="" loading="lazy">`;
   const hue = [...g.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
@@ -2128,7 +2148,7 @@ function myFilesBlock() {
     body = `<div class="list">${lists.files.map((f, i) => itemRow(f, 'files', i)).join('')}</div>`;
   } else {
     const G = fileGroups(t); lists.fileGroups = G;
-    body = G.length ? `<div class="fg-grid">${G.map((g, i) => `<button class="fg-tile" data-act="fg-open" data-i="${i}">${groupCover(g, t)}<b>${esc(g.name)}</b><small>${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}</small></button>`).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
+    body = G.length ? `<div class="mcard-grid">${G.map((g, i) => mediaCard(g, t, 'fg-open', i, `${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}`)).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
   }
   return `<div class="sec-head"><h2 class="eyebrow">On this phone · ${state.files.length}</h2><button class="more" data-act="add-files">${ICON.plus} Add files</button></div>
     ${scanning ? `<div class="scan-note" id="scanNote">Sorting your files… ${scanning.done}/${scanning.total}</div>` : ''}
@@ -2141,16 +2161,14 @@ function downloadShowsBlock() {
   lists.downloads.forEach((t) => { const k = (t.show?.id || t.artist || 'Other').toString(); if (!map.has(k)) map.set(k, { key: k, name: t.show?.title || t.artist || 'Other', art: t.show?.art || t.art || '', items: [] }); map.get(k).items.push(t); });
   const G = [...map.values()].map((g) => ({ ...g, items: g.items.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)) })).sort((a, b) => coll.compare(a.name, b.name));
   lists.dlGroups = G;
-  return `<div class="fg-grid">${G.map((g, i) => `<button class="fg-tile" data-act="dlg-open" data-i="${i}">${groupCover(g)}<b>${esc(g.name)}</b><small>${g.items.length} episode${g.items.length === 1 ? '' : 's'} · ${mb(g.items.reduce((a, t) => a + (state.downloads.get(t.id)?.size || 0), 0))}</small></button>`).join('')}</div>`;
+  return `<div class="mcard-grid">${G.map((g, i) => mediaCard(g, 'episodes', 'dlg-open', i, `${g.items.length} episode${g.items.length === 1 ? '' : 's'} · ${mb(g.items.reduce((a, t) => a + (state.downloads.get(t.id)?.size || 0), 0))}`)).join('')}</div>`;
 }
 function renderDownloadGroup() {
   const g = (lists.dlGroups || []).find((x) => x.key === state.dlGroup) ;
   if (!g) { state.dlGroup = null; return renderLibrary(); }
   lists.fgItems = g.items;
-  main.innerHTML = `<div class="header"><button class="round" data-act="dlg-back" aria-label="Back">${ICON.back}</button><span></span><span style="width:44px"></span></div>
-    <div class="album-head">${groupCover(g).replace('class="fg-cover', 'class="fg-cover big')}<h1 class="album-title">${esc(g.name)}</h1>
-      <div class="album-sub">${g.items.length} downloaded episode${g.items.length === 1 ? '' : 's'} · plays without internet</div>
-      <div class="album-actions"><span class="circle-btn ghost"></span><button class="pill-play" data-act="fg-play">${ICON.play} Play newest</button><span class="circle-btn ghost"></span></div></div>
+  main.innerHTML = mediaHero(g, 'episodes', 'Downloaded podcast', `${g.items.length} episode${g.items.length === 1 ? '' : 's'} · plays without internet`, 'dlg-back',
+      `<button class="mh-play" data-act="fg-play">${ICON.play} Play newest</button>`) + `
     <div class="list">${g.items.map((t, i) => itemRow(t, 'fgItems', i, { extra: `<button class="icon-btn" data-act="dl-remove" data-id="${esc(t.id)}" aria-label="Delete download">${ICON.trash}</button>` })).join('')}</div>`;
 }
 function renderFileGroup() {
@@ -2165,13 +2183,12 @@ function renderFileGroup() {
     rows = [...by.entries()].map(([name, xs]) => `${by.size > 1 || talk ? section(esc(name) + ' · ' + xs.length) : ''}<div class="list numbered">${xs.map(([f, i]) => itemRow(f, 'fgItems', i, { extra: fileMenuBtn(i) })).join('')}</div>`).join('');
   } else rows = `<div class="list numbered">${g.items.map((f, i) => itemRow(f, 'fgItems', i, { extra: fileMenuBtn(i) })).join('')}</div>`;
   const total = g.items.reduce((a, f) => a + (f.duration || 0), 0);
-  main.innerHTML = `<div class="header"><button class="round" data-act="fg-back" aria-label="Back">${ICON.back}</button><span></span><span style="width:44px"></span></div>
-    <div class="album-head">${groupCover(g, fg.tab).replace('class="fg-cover', 'class="fg-cover big')}
-      <h1 class="album-title">${esc(g.name)}</h1>
-      <div class="album-sub">${fg.tab === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${talk ? 'talk' : fg.tab === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}${total >= 60 ? ' · ' + (total >= 3600 ? Math.floor(total / 3600) + ' h ' : '') + Math.round((total % 3600) / 60) + ' min' : ''}</div>
-      <div class="album-actions"><button class="circle-btn" data-act="fg-shuffle" aria-label="Shuffle">${ICON.shuffle}</button>
-        <button class="pill-play" data-act="fg-play">${ICON.play} Play</button><span class="circle-btn ghost"></span></div></div>
-    ${rows}`;
+  const label = { albums: 'Album', artists: 'Artist', talks: 'Speaker', quran: 'Reciter' }[fg.tab] || '';
+  const series = talk ? new Set(g.items.map((f) => f.album).filter(Boolean)).size : 0;
+  main.innerHTML = mediaHero(g, fg.tab, label,
+      `${fg.tab === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${talk ? 'talk' : fg.tab === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}${series > 1 ? ' · ' + series + ' series' : ''}${total >= 60 ? ' · ' + (total >= 3600 ? Math.floor(total / 3600) + ' h ' : '') + Math.round((total % 3600) / 60) + ' min' : ''}`,
+      'fg-back', `<button class="mh-play" data-act="fg-play">${ICON.play} Play</button><button class="mh-ghost" data-act="fg-shuffle">${ICON.shuffle} Shuffle</button>`)
+    + `<div class="mhero-list">${rows}</div>`;
 }
 const fileMenuBtn = (i) => `<button class="icon-btn" data-act="file-menu" data-i="${i}" aria-label="More">${ICON.more}</button>`;
 function fileMenu(f) {

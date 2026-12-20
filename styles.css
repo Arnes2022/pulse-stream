@@ -830,3 +830,47 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .fg-cover.big.fg-ph b { font-size: 76px; }
 .fg-cover.big.fg-ph i { width: 36px; height: 36px; left: 14px; bottom: 14px; }
 .fg-cover.big.fg-ph i svg { width: 20px; height: 20px; }
+
+/* ---------- wide "smoke" media cards + banner headers ---------- */
+.mcard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+@media (max-width: 520px) { .mcard-grid { grid-template-columns: 1fr 1fr; gap: 10px; } }
+.mcard { position: relative; aspect-ratio: 16 / 11; border-radius: 14px; overflow: hidden; text-align: left; color: #fff; isolation: isolate;
+  box-shadow: 0 10px 26px rgba(0,0,0,.4); transition: transform .25s ease, box-shadow .25s ease; }
+.mcard:hover, .mcard:focus-visible { transform: translateY(-3px) scale(1.01); box-shadow: 0 16px 34px rgba(0,0,0,.5); }
+.mcard:active { transform: scale(.98); }
+.mcard-bg { position: absolute; inset: 0; z-index: -1; background: #16171b; }
+.mcard-bg.photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
+.mcard:hover .mcard-bg.photo img { transform: scale(1.06); }
+.mcard-bg.smoke { background:
+    radial-gradient(42% 55% at var(--x1) var(--y1), hsl(var(--a) 95% 62% / .95), transparent 70%),
+    radial-gradient(48% 60% at var(--x2) var(--y2), hsl(var(--b) 95% 58% / .9), transparent 72%),
+    radial-gradient(60% 50% at 50% 100%, hsl(var(--c) 85% 55% / .8), transparent 75%),
+    radial-gradient(35% 40% at 90% 85%, hsl(var(--a) 80% 70% / .6), transparent 70%),
+    #141519; }
+.mcard-bg.smoke::before { content: ''; position: absolute; inset: -20%; background: inherit; filter: blur(22px) saturate(1.3); }
+.mcard-bg.smoke::after { content: ''; position: absolute; inset: 0;
+  background: radial-gradient(120% 80% at 30% 0%, rgba(255,255,255,.18), transparent 55%), repeating-linear-gradient(115deg, rgba(255,255,255,.025) 0 1px, transparent 1px 7px); mix-blend-mode: screen; }
+.mcard-kind { position: absolute; top: 9px; right: 9px; width: 28px; height: 28px; border-radius: 9px; background: rgba(0,0,0,.28); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; place-items: center; }
+.mcard-kind svg { width: 15px; height: 15px; }
+.mcard-bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 11px 9px; display: flex; flex-direction: column;
+  background: linear-gradient(180deg, transparent, rgba(8,9,11,.55) 35%, rgba(8,9,11,.82)); }
+.mcard-bar b { font-size: 14px; font-weight: 800; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 8px rgba(0,0,0,.5); }
+.mcard-bar small { font-size: 11px; color: rgba(255,255,255,.75); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.mhero { position: relative; isolation: isolate; min-height: min(78vw, 340px); margin: -8px -16px 6px; display: flex; align-items: flex-end; overflow: hidden; color: #fff; }
+@media (min-width: 960px) { .mhero { margin: -24px -32px 10px; min-height: 320px; border-radius: 0 0 18px 18px; } }
+.mhero .mcard-bg { z-index: -2; }
+.mhero .mcard-bg.photo img { filter: saturate(1.1); }
+.mhero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(10,11,13,.82) 0%, rgba(10,11,13,.35) 60%, transparent 100%), linear-gradient(0deg, var(--bg) 0%, transparent 45%); }
+.mhero-back { position: absolute; top: 14px; left: 14px; background: rgba(0,0,0,.4) !important; }
+.mhero-text { padding: 0 20px 22px; max-width: 640px; }
+.mhero-label { font-size: 11px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: rgba(255,255,255,.75); }
+.mhero h1 { font-size: clamp(28px, 8.5vw, 52px); font-weight: 800; line-height: 1.05; margin: 6px 0 8px; letter-spacing: -.5px; text-shadow: 0 2px 20px rgba(0,0,0,.45); }
+.mhero p { margin: 0; font-size: 14px; color: rgba(255,255,255,.82); }
+.mhero-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.mh-play, .mh-ghost { height: 42px; padding: 0 22px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+.mh-play { background: linear-gradient(135deg, #2BD67B, #10B981); color: #06120c; box-shadow: 0 8px 24px rgba(43,214,123,.35); }
+.mh-play svg { width: 15px; height: 15px; fill: currentColor; stroke: none; }
+.mh-ghost { border: 1.5px solid rgba(255,255,255,.7); color: #fff; background: rgba(0,0,0,.15); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.mh-ghost svg { width: 16px; height: 16px; }
+.mhero-list { margin-top: 4px; }

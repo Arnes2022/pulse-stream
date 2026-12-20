@@ -2082,7 +2082,12 @@ async function shortLink(t, at) {
     clearTimeout(timer);
     const d = await r.json();
     return d.url || long;
-  } catch { return long; }
+  } catch {
+    try {   // one more try with more time before falling back to the long link
+      const r = await fetch(API + '/s', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p, at: at > 10 ? Math.floor(at) : 0, title: t.title, artist: t.artist, art: t.art && /^https:/.test(t.art) ? t.art : '', kind: t.kind }) });
+      return (await r.json()).url || long;
+    } catch { return long; }
+  }
 }
 async function shareTrack(t, { copyOnly = false } = {}) {
   if (!t) return;
@@ -2906,4 +2911,17 @@ setInterval(checkNewEpisodes, 30 * 60 * 1000);
 let lastCheck = Date.now();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 10 * 60 * 1000) { lastCheck = Date.now(); checkNewEpisodes(); } });
 addEventListener('online', () => checkNewEpisodes());
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Updates: check for a new version whenever the app comes back to the screen, and switch to it
+// at a quiet moment (not in the middle of something playing).
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let updateReady = false;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+  }).catch(() => {});
+  const reloadIfQuiet = () => { if (updateReady && P.paused() && !$('#sheet')) location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController) return; updateReady = true; if (document.hidden) return; reloadIfQuiet(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(reloadIfQuiet, 1500); });
+  audio.addEventListener('pause', () => setTimeout(reloadIfQuiet, 4000));
+}

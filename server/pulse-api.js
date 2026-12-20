@@ -1,0 +1,230 @@
+// Pulse Stream accounts API — a Cloudflare Worker with a D1 database (binding: DB).
+// Sign up / sign in with a username and password, public profiles, follow people,
+// followers & following lists, people search, an activity feed, and synced likes & artists.
+// Passwords are stored only as PBKDF2-SHA256 hashes with a random salt.
+
+const ALLOWED = ['https://pulse.dailynoor.org', 'https://arnes2022.github.io', 'http://localhost:8767'];
+const NOW = () => Date.now();
+const USER_RE = /^[a-z0-9_.]{3,20}$/;
+const COLORS = ['#10B981', '#E3C26B', '#6C8CF5', '#F26D6D', '#B57CF2', '#F2A65A', '#3CC6D8', '#E06AB0'];
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, bio TEXT DEFAULT '', color TEXT, public INTEGER DEFAULT 1, pw_hash TEXT NOT NULL, pw_salt TEXT NOT NULL, created INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created INTEGER, last INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS follows (follower INTEGER NOT NULL, followee INTEGER NOT NULL, created INTEGER, PRIMARY KEY (follower, followee))`,
+  `CREATE INDEX IF NOT EXISTS follows_followee ON follows (followee)`,
+  `CREATE TABLE IF NOT EXISTS likes (user_id INTEGER PRIMARY KEY, data TEXT, updated INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS artists (user_id INTEGER PRIMARY KEY, data TEXT, updated INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, type TEXT, data TEXT, created INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS activity_user ON activity (user_id, created)`,
+  `CREATE TABLE IF NOT EXISTS fails (key TEXT, at INTEGER)`,
+];
+
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const rand = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+async function pbkdf2(password, saltHex) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const salt = Uint8Array.from(saltHex.match(/../g).map((h) => parseInt(h, 16)));
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 }, key, 256));
+}
+function same(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+
+function cors(origin) {
+  return { 'Access-Control-Allow-Origin': ALLOWED.includes(origin) ? origin : ALLOWED[0], 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' };
+}
+const json = (data, status, origin) => new Response(JSON.stringify(data), { status, headers: { ...cors(origin), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+const publicUser = (u) => u && ({ username: u.username, name: u.name, bio: u.bio || '', color: u.color, public: !!u.public, created: u.created });
+
+let schemaReady = false;
+async function ensureSchema(db) {
+  if (schemaReady) return;
+  await db.batch(SCHEMA.map((q) => db.prepare(q)));
+  schemaReady = true;
+}
+
+async function me(req, db) {
+  const h = req.headers.get('Authorization') || '';
+  const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  const th = await sha256(token);
+  const row = await db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?').bind(th).first();
+  if (row) db.prepare('UPDATE sessions SET last = ? WHERE token_hash = ?').bind(NOW(), th).run();
+  return row ? { ...row, token_hash: th } : null;
+}
+async function newSession(db, userId) {
+  const token = rand(32);
+  await db.prepare('INSERT INTO sessions (token_hash, user_id, created, last) VALUES (?, ?, ?, ?)').bind(await sha256(token), userId, NOW(), NOW()).run();
+  return token;
+}
+async function tooMany(db, key, limit, windowMs) {
+  const r = await db.prepare('SELECT COUNT(*) AS n FROM fails WHERE key = ? AND at > ?').bind(key, NOW() - windowMs).first();
+  return (r?.n || 0) >= limit;
+}
+const fail = (db, key) => db.prepare('INSERT INTO fails (key, at) VALUES (?, ?)').bind(key, NOW()).run();
+async function counts(db, id) {
+  const [a, b] = await db.batch([
+    db.prepare('SELECT COUNT(*) AS n FROM follows WHERE followee = ?').bind(id),
+    db.prepare('SELECT COUNT(*) AS n FROM follows WHERE follower = ?').bind(id),
+  ]);
+  return { followers: a.results[0].n, following: b.results[0].n };
+}
+async function listOf(db, key, id) {
+  const q = key === 'followers'
+    ? 'SELECT u.* FROM follows f JOIN users u ON u.id = f.follower WHERE f.followee = ? ORDER BY f.created DESC LIMIT 500'
+    : 'SELECT u.* FROM follows f JOIN users u ON u.id = f.followee WHERE f.follower = ? ORDER BY f.created DESC LIMIT 500';
+  return (await db.prepare(q).bind(id).all()).results.map(publicUser);
+}
+const blob = async (db, table, id) => { const r = await db.prepare(`SELECT data FROM ${table} WHERE user_id = ?`).bind(id).first(); try { return r ? JSON.parse(r.data) : []; } catch { return []; } };
+async function addActivity(db, userId, type, data) {
+  await db.prepare('INSERT INTO activity (user_id, type, data, created) VALUES (?, ?, ?, ?)').bind(userId, type, JSON.stringify(data), NOW()).run();
+}
+const feedRow = (r) => ({ id: r.id, type: r.type, at: r.created, user: { username: r.username, name: r.name, color: r.color }, data: (() => { try { return JSON.parse(r.data); } catch { return {}; } })() });
+
+// A track as it may be stored or shown to others: only plain fields, http(s) links.
+function slimItem(t) {
+  if (!t || typeof t !== 'object') return null;
+  const url = (u) => (typeof u === 'string' && /^https:\/\//.test(u) && u.length < 2000 ? u : undefined);
+  const out = { id: clean(t.id, 120), kind: clean(t.kind, 12), title: clean(t.title, 200), artist: clean(t.artist, 200), art: url(t.art), src: url(t.src),
+    duration: Number(t.duration) || 0, preview: !!t.preview, fullDuration: Number(t.fullDuration) || 0, appleId: t.appleId ? clean(t.appleId, 30) : undefined,
+    date: t.date ? clean(t.date, 40) : undefined, link: url(t.link), name: t.name ? clean(t.name, 200) : undefined, pic: url(t.pic), fans: Number(t.fans) || undefined,
+    show: t.show && typeof t.show === 'object' ? { id: clean(t.show.id, 60), title: clean(t.show.title, 200), art: url(t.show.art), feedUrl: url(t.show.feedUrl) } : undefined,
+    transcript: t.transcript && url(t.transcript.url) ? { url: url(t.transcript.url), type: clean(t.transcript.type, 40) } : undefined };
+  return out.id ? out : null;
+}
+
+async function handle(req, env) {
+  const origin = req.headers.get('Origin') || '';
+  if (req.method === 'OPTIONS') return new Response(null, { headers: cors(origin) });
+  if (origin && !ALLOWED.includes(origin)) return json({ error: 'Not allowed' }, 403, origin);
+  const db = env.DB;
+  await ensureSchema(db);
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const ip = req.headers.get('CF-Connecting-IP') || 'ip';
+  let body = {};
+  if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
+    const text = await req.text();
+    if (text.length > 400000) return json({ error: 'Too large' }, 413, origin);
+    try { body = text ? JSON.parse(text) : {}; } catch { return json({ error: 'Bad JSON' }, 400, origin); }
+  }
+  const E = (msg, status = 400) => json({ error: msg }, status, origin);
+  const ok = (data) => json(data, 200, origin);
+
+  if (path === '/' ) return ok({ ok: true, service: 'pulse-api' });
+
+  // ---- sign up / sign in ----
+  if (path === '/signup' && req.method === 'POST') {
+    const username = clean(body.username, 20).toLowerCase(), name = clean(body.name, 40) || username, pw = String(body.password || '');
+    if (!USER_RE.test(username)) return E('Usernames are 3–20 letters, numbers, _ or .');
+    if (pw.length < 8 || pw.length > 200) return E('Passwords need at least 8 characters.');
+    if (await tooMany(db, 'signup:' + ip, 5, 3600000)) return E('Too many new accounts from here. Try again later.', 429);
+    if (await db.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()) return E('That username is taken.', 409);
+    const salt = rand(16), hash = await pbkdf2(pw, salt);
+    const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+    const r = await db.prepare('INSERT INTO users (username, name, color, pw_hash, pw_salt, created) VALUES (?, ?, ?, ?, ?, ?)').bind(username, name, color, hash, salt, NOW()).run();
+    await fail(db, 'signup:' + ip);   // counts sign-ups per address for the limit above
+    const id = r.meta.last_row_id;
+    const user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    return ok({ token: await newSession(db, id), user: publicUser(user) });
+  }
+  if (path === '/login' && req.method === 'POST') {
+    const username = clean(body.username, 40).toLowerCase().replace(/^@/, ''), pw = String(body.password || '');
+    if (await tooMany(db, 'login:' + username, 8, 900000) || await tooMany(db, 'loginip:' + ip, 30, 900000)) return E('Too many tries. Wait 15 minutes and try again.', 429);
+    const u = await db.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+    if (!u || !same(await pbkdf2(pw, u.pw_salt), u.pw_hash)) { await fail(db, 'login:' + username); await fail(db, 'loginip:' + ip); return E('Wrong username or password.', 401); }
+    return ok({ token: await newSession(db, u.id), user: publicUser(u) });
+  }
+
+  const user = await me(req, db);
+  const need = () => E('Sign in first.', 401);
+
+  if (path === '/logout' && req.method === 'POST') { if (user) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(user.token_hash).run(); return ok({ ok: true }); }
+
+  if (path === '/me') {
+    if (!user) return need();
+    if (req.method === 'GET') return ok({ user: publicUser(user), ...(await counts(db, user.id)), likes: await blob(db, 'likes', user.id), artists: await blob(db, 'artists', user.id) });
+    if (req.method === 'PATCH') {
+      const name = body.name != null ? clean(body.name, 40) : user.name, bio = body.bio != null ? clean(body.bio, 160) : user.bio;
+      const color = COLORS.includes(body.color) ? body.color : user.color, pub = body.public != null ? (body.public ? 1 : 0) : user.public;
+      await db.prepare('UPDATE users SET name = ?, bio = ?, color = ?, public = ? WHERE id = ?').bind(name || user.username, bio, color, pub, user.id).run();
+      return ok({ user: publicUser({ ...user, name: name || user.username, bio, color, public: pub }) });
+    }
+    if (req.method === 'DELETE') {
+      await db.batch(['DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower = ? OR followee = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM artists WHERE user_id = ?', 'DELETE FROM activity WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']
+        .map((q) => { const st = db.prepare(q); return q.includes('OR') ? st.bind(user.id, user.id) : st.bind(user.id); }));
+      return ok({ ok: true });
+    }
+  }
+  if ((path === '/me/likes' || path === '/me/artists') && req.method === 'PUT') {
+    if (!user) return need();
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 1000).map(slimItem).filter(Boolean);
+    const table = path.endsWith('likes') ? 'likes' : 'artists';
+    await db.prepare(`INSERT INTO ${table} (user_id, data, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated = excluded.updated`).bind(user.id, JSON.stringify(items), NOW()).run();
+    return ok({ ok: true, count: items.length });
+  }
+  if (path === '/me/activity' && req.method === 'POST') {
+    if (!user) return need();
+    const type = ['like', 'artist', 'share'].includes(body.type) ? body.type : null;
+    const item = slimItem(body.item);
+    if (!type || !item) return E('Bad activity');
+    if (await tooMany(db, 'act:' + user.id, 120, 3600000)) return ok({ ok: true, skipped: true });
+    await fail(db, 'act:' + user.id);
+    await addActivity(db, user.id, type, item);
+    return ok({ ok: true });
+  }
+  if (path === '/feed' && req.method === 'GET') {
+    if (!user) return need();
+    const before = Number(url.searchParams.get('before')) || NOW() + 1;
+    const rows = (await db.prepare(`SELECT a.*, u.username, u.name, u.color FROM activity a JOIN users u ON u.id = a.user_id
+      WHERE (a.user_id IN (SELECT followee FROM follows WHERE follower = ?) AND u.public = 1 OR a.user_id = ?) AND a.created < ? ORDER BY a.created DESC LIMIT 60`).bind(user.id, user.id, before).all()).results;
+    return ok({ items: rows.map(feedRow) });
+  }
+  if (path === '/search' && req.method === 'GET') {
+    const q = clean(url.searchParams.get('q'), 40).toLowerCase().replace(/^@/, '');
+    if (!q) return ok({ users: [] });
+    const like = '%' + q.replace(/[%_]/g, '') + '%';
+    const rows = (await db.prepare('SELECT * FROM users WHERE username LIKE ? OR lower(name) LIKE ? ORDER BY (username = ?) DESC, created DESC LIMIT 30').bind(like, like, q).all()).results;
+    return ok({ users: rows.map(publicUser) });
+  }
+  if (path === '/people' && req.method === 'GET') {   // newest people, to find someone to follow
+    const rows = (await db.prepare('SELECT * FROM users ORDER BY created DESC LIMIT 30').all()).results;
+    return ok({ users: rows.map(publicUser) });
+  }
+
+  const m = path.match(/^\/users\/([a-z0-9_.]{3,20})(?:\/(followers|following|follow))?$/);
+  if (m) {
+    const target = await db.prepare('SELECT * FROM users WHERE username = ?').bind(m[1]).first();
+    if (!target) return E('No such person.', 404);
+    const self = user && user.id === target.id;
+    if (!m[2] && req.method === 'GET') {
+      const visible = self || target.public;
+      const isFollowing = user && !self ? !!(await db.prepare('SELECT 1 FROM follows WHERE follower = ? AND followee = ?').bind(user.id, target.id).first()) : false;
+      const followsYou = user && !self ? !!(await db.prepare('SELECT 1 FROM follows WHERE follower = ? AND followee = ?').bind(target.id, user.id).first()) : false;
+      const act = visible ? (await db.prepare('SELECT a.*, u.username, u.name, u.color FROM activity a JOIN users u ON u.id = a.user_id WHERE a.user_id = ? ORDER BY a.created DESC LIMIT 40').bind(target.id).all()).results.map(feedRow) : [];
+      return ok({ user: publicUser(target), ...(await counts(db, target.id)), isFollowing, followsYou, self,
+        likes: visible ? (await blob(db, 'likes', target.id)).slice(0, 200) : [], artists: visible ? await blob(db, 'artists', target.id) : [], activity: act });
+    }
+    if ((m[2] === 'followers' || m[2] === 'following') && req.method === 'GET') return ok({ users: await listOf(db, m[2], target.id) });
+    if (m[2] === 'follow') {
+      if (!user) return need();
+      if (self) return E('You can’t follow yourself.');
+      if (req.method === 'POST') {
+        const r = await db.prepare('INSERT OR IGNORE INTO follows (follower, followee, created) VALUES (?, ?, ?)').bind(user.id, target.id, NOW()).run();
+        if (r.meta.changes) await addActivity(db, user.id, 'follow', { id: 'user-' + target.username, username: target.username, name: target.name, color: target.color });
+      } else if (req.method === 'DELETE') await db.prepare('DELETE FROM follows WHERE follower = ? AND followee = ?').bind(user.id, target.id).run();
+      return ok({ ...(await counts(db, target.id)), isFollowing: req.method === 'POST' });
+    }
+  }
+  return E('Not found', 404);
+}
+
+export default {
+  async fetch(req, env) {
+    try { return await handle(req, env); }
+    catch (e) { return json({ error: 'Server error' }, 500, req.headers.get('Origin') || ''); }
+  },
+};

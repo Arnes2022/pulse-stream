@@ -198,6 +198,7 @@ const state = {
   liked: load('liked', []), progress: load('progress', {}), files: [],
   lyrics: { status: 'none', lines: [], plain: '', trackId: null }, lyricIdx: -1,
   offsets: load('offsets', {}), played: load('played', {}),
+  token: load('token', ''), me: load('me', null), accTab: 'feed', authMode: 'signin', profile: null, profileTab: 'activity',
   artist: null, artistTab: 'music', artistAlbum: null, artistsFollowed: load('artists', []), plays: load('plays', {}), artistPlays: load('artistPlays', {}),
 };
 const lists = {};      // named track lists for click-to-play
@@ -564,6 +565,8 @@ function toggleLike(t) {
   else state.liked.unshift({ ...(t.kind === 'episode' ? slimEp(t) : t), lrc: undefined });
   save('liked', state.liked);
   const where = t.kind === 'episode' ? 'Liked Episodes' : 'Liked Songs';
+  syncSoon('likes');
+  if (isLiked(t)) postActivity('like', t);
   toast(isLiked(t) ? 'Added to ' + where : 'Removed from ' + where);
   updatePlayerUI();
   $$('[data-like-id]').forEach((b) => { const on = state.liked.some((x) => x.id === b.dataset.likeId); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -1194,7 +1197,7 @@ function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
-const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared'];
+const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -1215,6 +1218,7 @@ function readHash() {
   if (state.view === 'islam') state.islamSub = sub || null;
   if (state.view === 'music') { if (sub !== 'genre') state.genreOpen = null; else if (!state.genreOpen) history.replaceState(null, '', '#music'); }
   if (state.view === 'library' && sub !== 'playlist') state.openPlaylist = null;
+  if (state.view === 'user') { const n = decodeURIComponent(sub || '').toLowerCase(); if (n) { if (state.profile?.name !== n) state.profile = { name: n }; } else history.replaceState(null, '', '#account'); }
   if (state.view === 'artist' && !state.artist) { const n = decodeURIComponent(sub || ''); if (n) state.artist = { name: n }; else history.replaceState(null, '', '#home'); }
   if (state.view === 'library' && sub === 'playlist' && !state.openPlaylist) { history.replaceState(null, '', '#library'); }
 }
@@ -1229,7 +1233,7 @@ function render() {
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
   document.body.classList.remove('lyrics-open');
-  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared })[v]();
+  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser })[v]();
 }
 
 const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
@@ -1263,6 +1267,7 @@ async function renderHome() {
   main.innerHTML = `
     <div class="header"><div><div class="greet">${greet}</div><div class="brand-sm">${APP_NAME}</div></div>
       <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="search" aria-label="Search">${ICON.search}</button>
+      <button class="round avatar-btn" data-act="goto" data-view="account" aria-label="${state.me ? 'Your profile' : 'Sign in'}">${state.me ? avatar(state.me, 'sm') : ICON.user}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>
     <div id="mixBox">${mixCard(null)}</div>
     ${state.history.length ? `${section('Recently played', 'library')}<div class="row">${(lists.history = state.history).slice(0, 12).map((t, i) => histTile(t, i)).join('')}</div>` : ''}
@@ -2073,6 +2078,7 @@ async function shareTrack(t, { copyOnly = false } = {}) {
   const url = shareLink(t, at);
   const what = t.kind === 'episode' ? 'episode' : t.kind === 'radio' ? 'station' : t.kind === 'quran' ? 'recitation' : 'song';
   const text = `Listen to this ${what}: ${t.title} · ${t.artist}${at > 10 ? ` (from ${fmt(at)})` : ''}`;
+  if (!copyOnly) postActivity('share', t);
   try {
     if (!copyOnly && navigator.share) await navigator.share({ title: t.title, text, url });
     else { await navigator.clipboard.writeText(copyOnly ? url : `${text}\n${url}`); toast(at > 10 ? `Link copied · starts at ${fmt(at)}` : 'Link copied'); }
@@ -2233,6 +2239,8 @@ function followArtist() {
   else state.artistsFollowed.unshift({ id: a.id, name: a.info.name, pic: a.info.picture_xl || a.info.picture_big, fans: a.info.nb_fan });
   save('artists', state.artistsFollowed);
   const on = isFollowingArtist(a.id);
+  syncSoon('artists');
+  if (on) postActivity('artist', { id: 'artist-' + a.id, kind: 'artist', title: a.info.name, name: a.info.name, pic: a.info.picture_xl || a.info.picture_big, fans: a.info.nb_fan, artistId: a.id });
   const b = $('[data-act="artist-follow"]'); if (b) { b.classList.toggle('on', on); b.textContent = on ? 'Following' : 'Follow'; b.setAttribute('aria-pressed', on); }
   toast(on ? `Following ${a.info.name}` : `Unfollowed ${a.info.name}`);
 }
@@ -2256,6 +2264,204 @@ async function artistMix() {
     if (!all.length) throw new Error('empty');
     state.context = a.info.name + ' mix'; setQueue(seededShuffle(all, String(Date.now())), 0);
   } catch { toast('Couldn’t make the mix. Check your connection.'); }
+}
+
+/* ---------- accounts: sign in, profiles, follow people, activity feed ---------- */
+const API = 'https://pulse-api.dailynoor.org';
+async function api(path, { method = 'GET', body } = {}) {
+  const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && state.token && !/^\/(login|signup)/.test(path)) { signOutLocal(); toast('Please sign in again'); }
+  if (!r.ok) throw new Error(d.error || 'Something went wrong. Check your connection.');
+  return d;
+}
+const avatar = (u, size = '') => `<span class="avatar ${size}" style="background:${/^#[0-9a-f]{6}$/i.test(u?.color || '') ? u.color : '#10B981'}">${esc((u?.name || u?.username || '?').trim().charAt(0).toUpperCase())}</span>`;
+const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : m < 10080 ? Math.round(m / 1440) + 'd' : new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+function setSession(token, user) { state.token = token; state.me = user; save('token', token); save('me', user); }
+function signOutLocal() { state.authMode = 'signin'; state.token = ''; state.me = null; save('token', ''); save('me', null); }
+const syncTimers = {};
+function syncSoon(what) {
+  if (!state.token) return;
+  clearTimeout(syncTimers[what]);
+  syncTimers[what] = setTimeout(() => {
+    const items = what === 'likes' ? state.liked.map((t) => (t.kind === 'episode' ? slimEp(t) : slimTrack(t))) : state.artistsFollowed;
+    api('/me/' + what, { method: 'PUT', body: { items } }).catch(() => {});
+  }, 1500);
+}
+function postActivity(type, item) {
+  if (!state.token || !state.me?.public) return;
+  api('/me/activity', { method: 'POST', body: { type, item: item.kind === 'episode' ? slimEp(item) : item.kind === 'artist' ? item : slimTrack(item) } }).catch(() => {});
+}
+// After signing in, likes and followed artists from this phone and from the account are joined.
+async function mergeFromAccount() {
+  const d = await api('/me');
+  state.me = d.user; save('me', d.user);
+  const ids = new Set(state.liked.map((t) => t.id));
+  (d.likes || []).forEach((t) => { if (t.id && !ids.has(t.id)) state.liked.push(t); });
+  const aIds = new Set(state.artistsFollowed.map((a) => String(a.id)));
+  (d.artists || []).forEach((a) => { if (a.id && !aIds.has(String(a.id))) state.artistsFollowed.push(a); });
+  save('liked', state.liked); save('artists', state.artistsFollowed);
+  syncSoon('likes'); syncSoon('artists');
+  return d;
+}
+function userRow(u, opts = {}) {
+  return `<div class="item user-row"><button class="item" style="min-height:0;padding:0;flex:1;min-width:0;width:auto" data-act="user-open" data-u="${esc(u.username)}">${avatar(u)}
+    <span class="item-text"><span class="item-title" style="display:block">${esc(u.name)}</span><span class="item-sub" style="display:block">@${esc(u.username)}${u.bio ? ' · ' + esc(u.bio) : ''}</span></span></button>
+    ${opts.follow && state.me && u.username !== state.me.username ? `<button class="follow-pill sm" data-act="user-follow" data-u="${esc(u.username)}">Follow</button>` : ''}</div>`;
+}
+function feedItem(it, list, i) {
+  const d = it.data || {}, who = `<button class="feed-who" data-act="user-open" data-u="${esc(it.user.username)}">${esc(it.user.name)}</button>`;
+  let what = '', thing = '';
+  if (it.type === 'like') { what = d.kind === 'episode' ? 'liked an episode' : 'liked a song'; thing = `<button class="feed-thing" data-act="play" data-list="${list}" data-i="${i}">${img(d.art)}<span><b>${esc(d.title)}</b><small>${esc(d.artist)}</small></span><i>${ICON.play}</i></button>`; }
+  else if (it.type === 'artist') { what = 'followed an artist'; thing = `<button class="feed-thing" data-act="artist-open" data-name="${esc(d.name)}" data-id="${esc(String(d.artistId || '').replace(/\D/g, ''))}">${d.pic ? `<img class="art round-art" src="${esc(d.pic)}" alt="">` : ''}<span><b>${esc(d.name)}</b><small>Artist</small></span>${ICON.chev}</button>`; }
+  else if (it.type === 'follow') { what = `started following <button class="feed-who" data-act="user-open" data-u="${esc(d.username)}">${esc(d.name)}</button>`; }
+  else if (it.type === 'share') { what = 'shared'; thing = `<button class="feed-thing" data-act="play" data-list="${list}" data-i="${i}">${img(d.art)}<span><b>${esc(d.title)}</b><small>${esc(d.artist)}</small></span><i>${ICON.play}</i></button>`; }
+  return `<div class="feed-item">${avatar(it.user)}<div class="feed-body"><div class="feed-line">${who} ${what} <span class="feed-time">${ago(it.at)}</span></div>${thing}</div></div>`;
+}
+async function renderAccount() {
+  if (!state.me) return renderSignIn();
+  const me = state.me;
+  main.innerHTML = `<div class="header"><h1 class="h-wide">Profile</h1><button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></div>
+    <div class="profile-head">${avatar(me, 'xl')}<div class="profile-info"><div class="profile-name">${esc(me.name)}</div><div class="item-sub">@${esc(me.username)}</div>
+      ${me.bio ? `<div class="profile-bio">${esc(me.bio)}</div>` : ''}
+      <div class="profile-counts" id="myCounts"><button data-act="user-list" data-u="${esc(me.username)}" data-kind="followers"><b>–</b> followers</button><button data-act="user-list" data-u="${esc(me.username)}" data-kind="following"><b>–</b> following</button></div></div></div>
+    <div class="profile-btns"><button class="btn" data-act="acc-edit">${ICON.edit} Edit profile</button><button class="btn" data-act="user-share" data-u="${esc(me.username)}">${ICON.share2} Share profile</button><button class="btn" data-act="user-open" data-u="${esc(me.username)}">${ICON.user} View as others</button></div>
+    <div class="artist-tabs" role="tablist">${[['feed', 'Activity'], ['people', 'Find people'], ['privacy', 'Account']].map(([k, l]) => `<button role="tab" aria-selected="${state.accTab === k}" class="${state.accTab === k ? 'on' : ''}" data-act="acc-tab" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div id="accBody" style="padding-top:8px">${skeletonList(4)}</div>`;
+  api('/me').then((d) => { state.me = d.user; save('me', d.user); const c = $('#myCounts'); if (c) c.innerHTML = `<button data-act="user-list" data-u="${esc(me.username)}" data-kind="followers"><b>${d.followers}</b> follower${d.followers === 1 ? '' : 's'}</button><button data-act="user-list" data-u="${esc(me.username)}" data-kind="following"><b>${d.following}</b> following</button>`; }).catch(() => {});
+  renderAccTab();
+}
+async function renderAccTab() {
+  const body = $('#accBody'); if (!body) return;
+  if (state.accTab === 'feed') {
+    try {
+      const d = await api('/feed');
+      if (state.accTab !== 'feed' || !$('#accBody')) return;
+      lists.feed = d.items.map((it) => it.data);
+      $('#accBody').innerHTML = d.items.length ? `<div class="feed">${d.items.map((it, i) => feedItem(it, 'feed', i)).join('')}</div>`
+        : `<div class="empty">Nothing here yet. Follow people to see the songs and episodes they like and the artists they follow.</div><button class="btn btn-solid" data-act="acc-tab" data-tab="people">${ICON.user} Find people</button>`;
+    } catch (e) { $('#accBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  } else if (state.accTab === 'people') {
+    body.innerHTML = `<label class="search">${ICON.search}<input id="peopleQ" type="search" placeholder="Search by name or @username" aria-label="Search people"></label><div id="peopleRes">${skeletonList(4)}</div>`;
+    const run = debounce(async (q) => {
+      try {
+        const d = q.trim() ? await api('/search?q=' + encodeURIComponent(q)) : await api('/people');
+        const box = $('#peopleRes'); if (!box) return;
+        const others = d.users.filter((u) => u.username !== state.me?.username);
+        box.innerHTML = (q.trim() ? '' : section('New on ' + APP_NAME)) + (others.length ? `<div class="list">${others.map((u) => userRow(u, { follow: true })).join('')}</div>` : '<div class="empty">No one found.</div>');
+        markFollowButtons();
+      } catch (e) { const box = $('#peopleRes'); if (box) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    }, 300);
+    $('#peopleQ').addEventListener('input', (e) => run(e.target.value));
+    run('');
+  } else {
+    const me = state.me;
+    body.innerHTML = `<div class="setting-row"><div><b>Public activity</b><div class="item-sub">Let people see your likes, followed artists and activity. Your name and @username are always visible.</div></div>
+        <button class="switch ${me.public ? 'on' : ''}" data-act="acc-public" role="switch" aria-checked="${!!me.public}" aria-label="Public activity"><i></i></button></div>
+      <div class="setting-row"><div><b>Synced</b><div class="item-sub">${likedSongs().length} liked songs, ${likedEpisodes().length} liked episodes and ${state.artistsFollowed.length} artists are saved to your account, so they appear on any phone you sign in on.</div></div></div>
+      <button class="btn" style="margin-top:12px" data-act="acc-signout">Sign out</button>
+      <button class="btn danger-btn" style="margin-top:12px" data-act="acc-delete">Delete my account</button>`;
+  }
+}
+// Follow buttons in a people list show the right state.
+async function markFollowButtons() {
+  if (!state.me) return;
+  try {
+    const d = await api(`/users/${state.me.username}/following`);
+    const set = new Set(d.users.map((u) => u.username));
+    $$('[data-act="user-follow"]').forEach((b) => { const on = set.has(b.dataset.u); b.classList.toggle('on', on); b.textContent = on ? 'Following' : 'Follow'; });
+  } catch { /* offline */ }
+}
+function renderSignIn() {
+  const up = state.authMode === 'signup';
+  main.innerHTML = `<div class="header"><h1 class="h-wide">${up ? 'Create account' : 'Sign in'}</h1></div>
+    <div class="auth">
+      <p class="item-sub" style="margin:0 0 14px">Sign in to follow friends, see what they like, share your profile, and keep your likes and artists on every phone.</p>
+      <div class="chips" role="tablist"><button class="chip ${up ? '' : 'active'}" data-act="auth-mode" data-mode="signin">Sign in</button><button class="chip ${up ? 'active' : ''}" data-act="auth-mode" data-mode="signup">Create account</button></div>
+      <form id="authForm" autocomplete="on">
+        <label class="field-label">Username<input class="field" name="username" autocomplete="username" required minlength="3" maxlength="20" ${up ? 'pattern="[A-Za-z0-9_.]{3,20}"' : ''} autocapitalize="none" spellcheck="false" placeholder="${up ? 'letters, numbers, _ or .' : '@username'}"></label>
+        ${up ? '<label class="field-label">Your name<input class="field" name="name" autocomplete="name" maxlength="40" placeholder="How friends will see you"></label>' : ''}
+        <label class="field-label">Password<input class="field" name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="${up ? 8 : 1}" placeholder="${up ? 'At least 8 characters' : ''}"></label>
+        <div class="auth-err" id="authErr" role="alert"></div>
+        <button class="btn btn-solid auth-go" type="submit">${up ? 'Create account' : 'Sign in'}</button>
+      </form>
+      ${up ? '<p class="item-sub" style="margin-top:12px">There’s no email on accounts, so keep your password somewhere safe: it can’t be reset.</p>' : ''}
+    </div>`;
+  $('#authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), btn = $('.auth-go'), err = $('#authErr');
+    btn.disabled = true; err.textContent = '';
+    try {
+      const d = await api(up ? '/signup' : '/login', { method: 'POST', body: { username: String(f.get('username') || '').trim().toLowerCase(), name: f.get('name') || undefined, password: f.get('password') } });
+      setSession(d.token, d.user);
+      await mergeFromAccount().catch(() => {});
+      toast(up ? `Welcome, ${d.user.name}` : `Signed in as @${d.user.username}`);
+      state.accTab = up ? 'people' : 'feed';
+      renderAccount();
+    } catch (x) { err.textContent = x.message; btn.disabled = false; }
+  });
+}
+async function renderUser() {
+  const name = state.profile?.name;
+  if (!name) return go('account');
+  main.innerHTML = `<div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button></div>${skeletonList(5)}`;
+  let d;
+  try { d = await api('/users/' + encodeURIComponent(name)); } catch (e) { main.innerHTML = `<div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button></div><div class="empty">${esc(e.message)}</div>`; return; }
+  if (state.profile?.name !== name || state.view !== 'user') return;
+  state.profile.data = d;
+  const u = d.user, hidden = !u.public && !d.self;
+  lists.uLikes = d.likes; lists.uFeed = d.activity.map((it) => it.data);
+  main.innerHTML = `<div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><button class="round" data-act="user-share" data-u="${esc(u.username)}" aria-label="Share profile">${ICON.share2}</button></div>
+    <div class="profile-head">${avatar(u, 'xl')}<div class="profile-info"><div class="profile-name">${esc(u.name)}</div><div class="item-sub">@${esc(u.username)}${d.followsYou ? ' <span class="follows-you">Follows you</span>' : ''}</div>
+      ${u.bio ? `<div class="profile-bio">${esc(u.bio)}</div>` : ''}
+      <div class="profile-counts"><button data-act="user-list" data-u="${esc(u.username)}" data-kind="followers"><b id="uFollowers">${d.followers}</b> follower${d.followers === 1 ? '' : 's'}</button><button data-act="user-list" data-u="${esc(u.username)}" data-kind="following"><b>${d.following}</b> following</button></div></div></div>
+    <div class="profile-btns">${d.self ? `<button class="btn" data-act="goto" data-view="account">${ICON.edit} Your profile</button>`
+      : state.me ? `<button class="follow-pill big ${d.isFollowing ? 'on' : ''}" data-act="user-follow" data-u="${esc(u.username)}">${d.isFollowing ? 'Following' : d.followsYou ? 'Follow back' : 'Follow'}</button>`
+      : `<button class="btn btn-solid" data-act="goto" data-view="account">Sign in to follow</button>`}</div>
+    ${hidden ? '<div class="empty">This profile’s activity is private.</div>' : `
+    <div class="artist-tabs" role="tablist">${[['activity', 'Activity'], ['liked', `Liked · ${d.likes.length}`], ['artists', `Artists · ${d.artists.length}`]].map(([k, l]) => `<button role="tab" aria-selected="${state.profileTab === k}" class="${state.profileTab === k ? 'on' : ''}" data-act="profile-tab" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div id="profileBody" style="padding-top:8px"></div>`}`;
+  if (!hidden) renderProfileTab();
+}
+function renderProfileTab() {
+  const d = state.profile?.data, body = $('#profileBody'); if (!d || !body) return;
+  if (state.profileTab === 'liked') body.innerHTML = d.likes.length ? `<div class="list">${d.likes.map((t, i) => (t.kind === 'episode' ? epRow : itemRow)(t, 'uLikes', i)).join('')}</div>` : '<div class="empty">No likes yet.</div>';
+  else if (state.profileTab === 'artists') body.innerHTML = d.artists.length ? `<div class="row wrap">${d.artists.map(artistBubble).join('')}</div>` : '<div class="empty">Not following any artists yet.</div>';
+  else body.innerHTML = d.activity.length ? `<div class="feed">${d.activity.map((it, i) => feedItem(it, 'uFeed', i)).join('')}</div>` : '<div class="empty">No activity yet.</div>';
+}
+async function toggleUserFollow(btn) {
+  if (!state.me) { go('account'); return; }
+  const u = btn.dataset.u, on = !btn.classList.contains('on');
+  btn.classList.toggle('on', on); btn.textContent = on ? 'Following' : 'Follow';
+  try {
+    const d = await api(`/users/${encodeURIComponent(u)}/follow`, { method: on ? 'POST' : 'DELETE' });
+    const c = $('#uFollowers'); if (c && state.profile?.name === u) c.textContent = d.followers;
+    toast(on ? `Following @${u}` : `Unfollowed @${u}`);
+  } catch (e) { btn.classList.toggle('on', !on); btn.textContent = !on ? 'Following' : 'Follow'; toast(e.message); }
+}
+async function showUserList(u, kind) {
+  openSheet(kind === 'followers' ? `Followers of @${u}` : `@${u} follows`, `<div id="ulist">${skeletonList(3)}</div>`);
+  try {
+    const d = await api(`/users/${encodeURIComponent(u)}/${kind}`);
+    const box = $('#ulist'); if (!box) return;
+    box.innerHTML = d.users.length ? `<div class="list">${d.users.map((x) => userRow(x, { follow: true })).join('')}</div>` : `<div class="empty">${kind === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}</div>`;
+    markFollowButtons();
+  } catch (e) { const box = $('#ulist'); if (box) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+function editProfile() {
+  const me = state.me;
+  const colors = ['#10B981', '#E3C26B', '#6C8CF5', '#F26D6D', '#B57CF2', '#F2A65A', '#3CC6D8', '#E06AB0'];
+  openSheet('Edit profile', `<form id="editForm">
+    <label class="field-label">Name<input class="field" name="name" maxlength="40" value="${esc(me.name)}"></label>
+    <label class="field-label">Bio<input class="field" name="bio" maxlength="160" value="${esc(me.bio || '')}" placeholder="A few words about you"></label>
+    <div class="field-label">Colour</div><div class="color-pick">${colors.map((c) => `<label><input type="radio" name="color" value="${c}" ${c === me.color ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div>
+    <button class="btn btn-solid" type="submit" style="margin-top:14px">Save</button></form>`);
+  $('#editForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try { const d = await api('/me', { method: 'PATCH', body: { name: f.get('name'), bio: f.get('bio'), color: f.get('color') } }); state.me = d.user; save('me', d.user); closeSheet(); renderAccount(); toast('Profile saved'); }
+    catch (x) { toast(x.message); }
+  });
 }
 
 function refreshSettings() { if (state.view === 'settings') renderSettings(); }
@@ -2386,6 +2592,28 @@ document.addEventListener('click', (e) => {
     case 'sleep-set': setSleep(el.dataset.mode, +el.dataset.m); closeSheet(); break;
     case 'menu': if (list && list[i]) songMenu(list[i]); break;
     case 'artist-open': openArtist(el.dataset.name, el.dataset.id); break;
+    case 'auth-mode': state.authMode = el.dataset.mode; renderSignIn(); break;
+    case 'acc-tab': state.accTab = el.dataset.tab; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.accTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderAccTab(); break;
+    case 'profile-tab': state.profileTab = el.dataset.tab; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.profileTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderProfileTab(); break;
+    case 'acc-edit': editProfile(); break;
+    case 'acc-public': {
+      const on = !state.me.public;
+      api('/me', { method: 'PATCH', body: { public: on } }).then((d) => { state.me = d.user; save('me', d.user); renderAccTab(); toast(on ? 'Your activity is public' : 'Your activity is private'); }, (x) => toast(x.message));
+      break;
+    }
+    case 'acc-signout': api('/logout', { method: 'POST' }).catch(() => {}).finally(() => { signOutLocal(); toast('Signed out'); renderAccount(); }); break;
+    case 'acc-delete':
+      openSheet('Delete account?', `<p class="item-sub">This removes your profile, followers, following and activity from ${APP_NAME}. Likes stay on this phone. It can’t be undone.</p><button class="btn danger-btn" data-act="acc-delete-yes">Delete my account</button>`);
+      break;
+    case 'acc-delete-yes': api('/me', { method: 'DELETE' }).then(() => { signOutLocal(); closeSheet(); toast('Account deleted'); renderAccount(); }, (x) => toast(x.message)); break;
+    case 'user-open': closeSheet(); state.profile = { name: el.dataset.u }; state.profileTab = 'activity'; if (location.hash === '#user/' + el.dataset.u) render(); else location.hash = 'user/' + el.dataset.u; break;
+    case 'user-follow': toggleUserFollow(el); break;
+    case 'user-list': showUserList(el.dataset.u, el.dataset.kind); break;
+    case 'user-share': {
+      const url = 'https://pulse.dailynoor.org/#user/' + el.dataset.u;
+      if (navigator.share) navigator.share({ title: '@' + el.dataset.u + ' on ' + APP_NAME, url }).catch(() => {}); else navigator.clipboard.writeText(url).then(() => toast('Profile link copied'), () => {});
+      break;
+    }
     case 'shared-play': {
       const t = state.sharedTrack; if (!t) break;
       if (state.sharedAt > 10 && t.kind === 'episode') { state.progress[t.id] = { t: state.sharedAt, d: t.duration || state.sharedAt + 60, at: Date.now(), track: t }; save('progress', state.progress); }

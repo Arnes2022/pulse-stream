@@ -747,3 +747,11 @@ input[type=range]::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 4p
 .email-nudge span { flex: 1; display: flex; flex-direction: column; }
 .email-nudge small { color: var(--muted); font-size: 12px; }
 .email-nudge > svg:first-child { color: var(--gold-soft); }
+.pw-wrap { position: relative; display: block; }
+.pw-wrap .field { padding-right: 48px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); margin-top: 3px; width: 42px; height: 42px; display: grid; place-items: center; color: var(--dim); }
+.pw-eye.on { color: var(--like); }
+.pw-wrap { position: relative; display: block; }
+.pw-wrap .field { padding-right: 48px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); margin-top: 3px; width: 42px; height: 42px; display: grid; place-items: center; color: var(--dim); }
+.pw-eye.on { color: var(--like); }

@@ -28,6 +28,7 @@ const ICON = {
   next: '<svg viewBox="0 0 24 24" class="fill"><path d="M4.5 4.6v14.8a.8.8 0 0 0 1.2.7l10.8-7.4a.8.8 0 0 0 0-1.4L5.7 3.9a.8.8 0 0 0-1.2.7z"/><rect x="17.4" y="4" width="2.6" height="16" rx="1.1"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
   heartFill: '<svg viewBox="0 0 24 24" class="hf"><path fill="currentColor" d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   calendar: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
@@ -2402,12 +2403,12 @@ function renderSignIn() {
   if (mode === 'signin' || mode === 'signup') {
     const up = mode === 'signup';
     form = `<div class="chips" role="tablist"><button class="chip ${up ? '' : 'active'}" data-act="auth-mode" data-mode="signin">Sign in</button><button class="chip ${up ? 'active' : ''}" data-act="auth-mode" data-mode="signup">Create account</button></div>
-      <form id="authForm" autocomplete="on">
-        ${up ? `<label class="field-label">Email<input class="field" name="email" type="email" autocomplete="email" required maxlength="254" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com"></label>
-        <label class="field-label">Username<input class="field" name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocapitalize="none" spellcheck="false" placeholder="letters, numbers, _ or ."></label>
+      <form id="authForm" method="post" action="#account" autocomplete="on">
+        ${up ? `<label class="field-label">Email<input class="field" name="email" id="username" type="email" autocomplete="username email" required maxlength="254" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com"></label>
+        <label class="field-label">Username<input class="field" name="handle" id="handle" autocomplete="nickname" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocapitalize="none" spellcheck="false" placeholder="letters, numbers, _ or ."></label>
         <label class="field-label">Your name<input class="field" name="name" autocomplete="name" maxlength="40" placeholder="How friends will see you"></label>`
-        : `<label class="field-label">Email or username<input class="field" name="username" autocomplete="username" required maxlength="254" autocapitalize="none" spellcheck="false" value="${esc(remembered)}" placeholder="you@example.com or @username"></label>`}
-        <label class="field-label">Password<input class="field" name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="${up ? 8 : 1}" placeholder="${up ? 'At least 8 characters' : ''}"></label>
+        : `<label class="field-label">Email or username<input class="field" name="username" id="username" autocomplete="username" required maxlength="254" autocapitalize="none" spellcheck="false" value="${esc(remembered)}" placeholder="you@example.com or @username"></label>`}
+        <label class="field-label">Password<span class="pw-wrap"><input class="field" name="password" id="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" required minlength="${up ? 8 : 1}" placeholder="${up ? 'At least 8 characters' : ''}"><button type="button" class="pw-eye" data-act="pw-toggle" aria-label="Show password">${ICON.eye}</button></span></label>
         <label class="check-row"><input type="checkbox" name="remember" ${load('rememberLogin', true) ? 'checked' : ''}> Remember my email on this phone</label>
         <div class="auth-err" id="authErr" role="alert"></div>
         <button class="btn btn-solid auth-go" type="submit">${up ? 'Create account' : 'Sign in'}</button>
@@ -2420,13 +2421,13 @@ function renderSignIn() {
       <button class="more forgot-link" data-act="auth-mode" data-mode="signin">Back to sign in</button>`;
   } else if (mode === 'code') {
     form = `<p class="item-sub">We sent a code to <b>${esc(state.resetEmail || '')}</b>. It works for 30 minutes. Check spam if you don’t see it.</p>
-      <form id="authForm"><label class="field-label">6-digit code<input class="field code-field" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <form id="authForm" method="post" action="#account"><input type="text" name="username" autocomplete="username" value="${esc(state.resetEmail || '')}" hidden><label class="field-label">6-digit code<input class="field code-field" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <label class="field-label">New password<input class="field" name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></label>
       <div class="auth-err" id="authErr" role="alert"></div><button class="btn btn-solid auth-go" type="submit">Save new password</button></form>
       <button class="more forgot-link" data-act="auth-mode" data-mode="forgot">Send another email</button>`;
   } else {
     form = `<p class="item-sub">Choose a new password for your account.</p>
-      <form id="authForm"><input type="hidden" name="username" autocomplete="username" value="${esc(remembered)}">
+      <form id="authForm" method="post" action="#account"><input type="text" name="username" autocomplete="username" value="${esc(remembered)}" hidden>
       <label class="field-label">New password<input class="field" name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></label>
       <div class="auth-err" id="authErr" role="alert"></div><button class="btn btn-solid auth-go" type="submit">Save new password</button></form>`;
   }
@@ -2448,18 +2449,36 @@ function renderSignIn() {
       else {
         const up = mode === 'signup';
         const ident = String(f.get(up ? 'email' : 'username') || '').trim().toLowerCase();
-        d = await api(up ? '/signup' : '/login', { method: 'POST', body: { username: up ? String(f.get('username') || '').trim().toLowerCase() : ident, email: up ? ident : undefined, name: f.get('name') || undefined, password: f.get('password') } });
+        d = await api(up ? '/signup' : '/login', { method: 'POST', body: { username: up ? String(f.get('handle') || '').trim().toLowerCase() : ident, email: up ? ident : undefined, name: f.get('name') || undefined, password: f.get('password') } });
         const remember = !!f.get('remember');
         save('rememberLogin', remember); save('lastLogin', remember ? ident : '');
       }
       setSession(d.token, d.user);
       state.resetToken = null;
+      savePasswordOnPhone(d.user.email || String(f.get('username') || f.get('email') || d.user.username), f.get('password'), d.user.name);
       await mergeFromAccount().catch(() => {});
       toast(mode === 'signup' ? `Welcome, ${d.user.name}` : mode === 'signin' ? `Signed in as @${d.user.username}` : 'Password changed · you’re signed in');
       state.accTab = mode === 'signup' ? 'people' : 'feed';
       renderAccount();
     } catch (x) { err.textContent = x.message; btn.disabled = false; }
   });
+  if (mode === 'signin') offerSavedPassword();
+}
+// Ask the phone's password manager to keep the sign-in (Android / Chrome do this here;
+// iPhone's Keychain offers on its own when the form is sent, thanks to the autocomplete markup).
+function savePasswordOnPhone(id, password, name) {
+  if (!id || !password || !window.PasswordCredential || !navigator.credentials?.store) return;
+  try { navigator.credentials.store(new PasswordCredential({ id, password: String(password), name: name || id })).catch(() => {}); } catch { /* not allowed here */ }
+}
+// On the sign-in screen, offer the saved sign-in from the phone's password manager.
+async function offerSavedPassword() {
+  if (!window.PasswordCredential || !navigator.credentials?.get || state.me) return;
+  try {
+    const c = await navigator.credentials.get({ password: true, mediation: 'optional' });
+    if (!c || !c.password || state.me || state.authMode !== 'signin') return;
+    const u = $('#username'), pw = $('#password');
+    if (u && pw) { u.value = c.id; pw.value = c.password; $('.auth-go')?.focus(); toast('Saved sign-in filled in · tap Sign in'); }
+  } catch { /* none saved */ }
 }
 function editEmail() {
   const me = state.me;
@@ -2674,6 +2693,7 @@ document.addEventListener('click', (e) => {
     case 'profile-tab': state.profileTab = el.dataset.tab; $$('.artist-tabs button').forEach((b) => { const on = b.dataset.tab === state.profileTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); renderProfileTab(); break;
     case 'acc-edit': editProfile(); break;
     case 'acc-email': editEmail(); break;
+    case 'pw-toggle': { const inp = el.previousElementSibling; const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); el.classList.toggle('on', show); break; }
     case 'acc-public': {
       const on = !state.me.public;
       api('/me', { method: 'PATCH', body: { public: on } }).then((d) => { state.me = d.user; save('me', d.user); renderAccTab(); toast(on ? 'Your activity is public' : 'Your activity is private'); }, (x) => toast(x.message));

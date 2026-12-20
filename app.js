@@ -254,16 +254,29 @@ async function pickedShows(ids) {
   const by = new Map((d.results || []).filter((r) => r.collectionId).map((r) => [r.collectionId, { ...mapPod(r), picked: true }]));
   return ids.map((id) => by.get(id)).filter(Boolean);
 }
+// The same show listed twice (same feed, or same name and host): keep the one with more episodes.
+const showKey = (x) => (x.feedUrl ? 'f:' + x.feedUrl.replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase() : '') ;
+const showNameKey = (x) => 'n:' + normT(x.title) + '|' + normT(String(x.author || '').replace(/\bpodcasts?\b/gi, ''));
+function dedupeShows(list) {
+  const seen = new Map(), out = [];
+  for (const x of list) {
+    const keys = [showKey(x), showNameKey(x)].filter((k) => k && k.length > 3);
+    const hit = keys.map((k) => seen.get(k)).find((v) => v !== undefined);
+    if (hit !== undefined) { if ((x.episodes || 0) > (out[hit].episodes || 0) && !out[hit].picked) out[hit] = x; keys.forEach((k) => seen.set(k, hit)); continue; }
+    keys.forEach((k) => seen.set(k, out.length)); out.push(x);
+  }
+  return out;
+}
 async function categoryShows(c) {
   const [picks, rest] = await Promise.allSettled([pickedShows(c.picks), c.terms ? searchPodcastsMany(c.terms, c.keep) : searchPodcasts(c.term, 30)]);
   const P = picks.value || [], ids = new Set(P.map((x) => x.id));
   if (picks.status === 'rejected' && rest.status === 'rejected') throw rest.reason;
-  return [...P, ...(rest.value || []).filter((x) => !ids.has(x.id))];
+  return dedupeShows([...P, ...(rest.value || []).filter((x) => !ids.has(x.id))]);
 }
 async function searchPodcasts(term, limit = 15) {
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, media: 'podcast', entity: 'podcast', limit })}`;
   const d = await getJSON(url);
-  return (d.results || []).map((r) => ({ id: r.collectionId, title: r.collectionName || '', author: r.artistName || '', art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName, genres: r.genres || [r.primaryGenreName || ''], episodes: r.trackCount || 0, feedUrl: r.feedUrl || guessFeed(r) }));
+  return dedupeShows((d.results || []).map((r) => ({ id: r.collectionId, title: r.collectionName || '', author: r.artistName || '', art: r.artworkUrl600 || big(r.artworkUrl100), genre: r.primaryGenreName, genres: r.genres || [r.primaryGenreName || ''], episodes: r.trackCount || 0, feedUrl: r.feedUrl || guessFeed(r) })));
 }
 // Runs several searches together, merges them, drops duplicates and keeps only matching shows.
 async function searchPodcastsMany(terms, keep) {
@@ -277,7 +290,7 @@ async function searchPodcastsMany(terms, keep) {
     const score = (prev ? prev.score : 0) + 50 - rank + (n === 0 ? 5 : 0);
     seen.set(s.id, { ...s, score });
   }));
-  return [...seen.values()].sort((a, b) => b.score - a.score);
+  return dedupeShows([...seen.values()].sort((a, b) => b.score - a.score));
 }
 // Episodes: Apple's list, and the show's own RSS feed when its server lets other sites read it
 // (the feed usually has the whole archive). Whichever has more episodes wins.
@@ -293,6 +306,13 @@ async function podcastEpisodes(show, { fresh = false } = {}) {
     out = A.map((e) => { const m = byTitle.get(e.title.trim().toLowerCase()); return m ? { ...e, transcript: m.transcript, link: m.link } : e; });
   }
   const ref = showRef(show);
+  const seenEp = new Set();
+  out = out.filter((e) => {
+    const k1 = String(e.src || '').replace(/^https?:\/\//, '').replace(/[?#].*$/, '').toLowerCase();
+    const k2 = normT(e.title) + '|' + String(e.date || '').slice(0, 10);
+    if ((k1 && seenEp.has(k1)) || seenEp.has(k2)) return false;
+    if (k1) seenEp.add(k1); seenEp.add(k2); return true;
+  });
   return out.map((e) => ({ ...e, show: ref }));
 }
 const showRef = (s) => ({ id: s.id, title: s.title, author: s.author || '', art: s.art || '', feedUrl: s.feedUrl || '', genre: s.genre || '' });
@@ -2084,8 +2104,17 @@ function splitSpeaker(artist, album) {
   if (i < 0) i = parts.length - 1;
   return { name: parts[i], series: album || parts.filter((_, k) => k !== i).join(' - ') };
 }
+// The same song or talk added more than once: same name and speaker, about the same length.
+const fileDupKey = (f) => normT(f.title) + '|' + speakerKey(splitSpeaker(f.artist, f.album).name) + '|' + Math.round((f.duration || 0) / 4);
+function fileDuplicates() {
+  const best = new Map(), extra = [];
+  const score = (f) => (f.art ? 4 : 0) + (f.album ? 2 : 0) + (f.track ? 1 : 0);
+  state.files.forEach((f) => { const k = fileDupKey(f); const b = best.get(k); if (!b) best.set(k, f); else if (score(f) > score(b)) { extra.push(b); best.set(k, f); } else extra.push(f); });
+  return extra;
+}
 function fileGroups(kind) {
-  const F = state.files.filter((f) => kind === 'albums' || kind === 'artists' || kind === 'songs' ? f.cat === 'music' : kind === 'talks' ? f.cat === 'talk' : f.cat === 'quran');
+  const dup = new Set(fileDuplicates().map((f) => f.id));
+  const F = state.files.filter((f) => !dup.has(f.id)).filter((f) => kind === 'albums' || kind === 'artists' || kind === 'songs' ? f.cat === 'music' : kind === 'talks' ? f.cat === 'talk' : f.cat === 'quran');
   const map = new Map();
   const add = (key, name, sub, f) => { if (!map.has(key)) map.set(key, { key, name, sub, items: [], art: '' }); const g = map.get(key); g.items.push(f); if (!g.art && f.art) g.art = f.art; };
   F.forEach((f) => {
@@ -2144,13 +2173,15 @@ function myFilesBlock() {
     lists.files = [DEMO];
     body = `<div class="list">${itemRow(DEMO, 'files', 0)}</div><div class="empty">Add songs, lectures or Quran recitations from your phone. Pulse Stream reads their names, albums and pictures and sorts them for you.</div>`;
   } else if (t === 'songs') {
-    lists.files = state.files.filter((f) => f.cat === 'music').sort((a, b) => coll.compare(a.artist, b.artist) || coll.compare(a.album, b.album) || byOrder(a, b));
+    const dupIds = new Set(fileDuplicates().map((f) => f.id));
+    lists.files = state.files.filter((f) => f.cat === 'music' && !dupIds.has(f.id)).sort((a, b) => coll.compare(a.artist, b.artist) || coll.compare(a.album, b.album) || byOrder(a, b));
     body = `<div class="list">${lists.files.map((f, i) => itemRow(f, 'files', i)).join('')}</div>`;
   } else {
     const G = fileGroups(t); lists.fileGroups = G;
     body = G.length ? `<div class="mcard-grid">${G.map((g, i) => mediaCard(g, t, 'fg-open', i, `${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}`)).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
   }
   return `<div class="sec-head"><h2 class="eyebrow">On this phone · ${state.files.length}</h2><button class="more" data-act="add-files">${ICON.plus} Add files</button></div>
+    ${!scanning && fileDuplicates().length ? `<button class="dup-note" data-act="dup-clean">${ICON.sparkle} ${fileDuplicates().length} duplicate${fileDuplicates().length === 1 ? '' : 's'} found · <u>Remove extra copies</u></button>` : ''}
     ${scanning ? `<div class="scan-note" id="scanNote">Sorting your files… ${scanning.done}/${scanning.total}</div>` : ''}
     ${state.files.length ? `<div class="chips fg-chips">${tabs.map(([k, l, n]) => `<button class="chip ${t === k ? 'active' : ''}" data-act="fg-tab" data-tab="${k}">${l}${k === 'albums' || k === 'artists' || k === 'songs' ? '' : ' · ' + n}</button>`).join('')}</div>` : ''}
     ${body}`;
@@ -3099,6 +3130,21 @@ document.addEventListener('click', (e) => {
     case 'fg-tab': state.fileTab = el.dataset.tab; renderLibrary(); break;
     case 'fg-open': { const g = lists.fileGroups?.[i]; if (g) { state.fileGroup = { tab: state.fileTab, key: g.key }; renderLibrary(); window.scrollTo?.(0, 0); main.scrollTop = 0; } break; }
     case 'fg-back': state.fileGroup = null; renderLibrary(); break;
+    case 'dup-clean': {
+      const extra = fileDuplicates(); if (!extra.length) break;
+      openSheet('Remove duplicates?', `<p class="item-sub">${extra.length} file${extra.length === 1 ? ' is' : 's are'} the same as another file in your library. The copy with the most details (cover, album, number) is kept.</p>
+        <div class="list" style="max-height:40vh;overflow:auto">${extra.map((f) => `<div class="item" style="pointer-events:none"><span class="item-text"><span class="item-title" style="display:block">${esc(f.title)}</span><span class="item-sub" style="display:block">${esc(f.artist)}</span></span></div>`).join('')}</div>
+        <button class="btn btn-solid" style="margin-top:12px" data-act="dup-clean-yes">Remove ${extra.length} extra cop${extra.length === 1 ? 'y' : 'ies'}</button>`);
+      break;
+    }
+    case 'dup-clean-yes': {
+      const extra = fileDuplicates(); const ids = new Set(extra.map((f) => f.id));
+      Promise.all(extra.map((f) => DB.del(f.id).catch(() => {}))).then(() => {
+        state.files.filter((f) => ids.has(f.id)).forEach((f) => { URL.revokeObjectURL(f.src); if (f.art?.startsWith('blob:')) URL.revokeObjectURL(f.art); });
+        state.files = state.files.filter((f) => !ids.has(f.id)); closeSheet(); toast(`Removed ${ids.size} duplicate${ids.size === 1 ? '' : 's'}`); renderLibrary();
+      });
+      break;
+    }
     case 'dlg-open': { const g = lists.dlGroups?.[i]; if (g) { state.dlGroup = g.key; renderLibrary(); } break; }
     case 'dlg-back': state.dlGroup = null; renderLibrary(); break;
     case 'fg-play': case 'fg-shuffle': { const xs = lists.fgItems || []; if (xs.length) { state.context = 'On this phone'; setQueue(act === 'fg-shuffle' ? seededShuffle(xs, String(Date.now())) : xs, 0); } break; }

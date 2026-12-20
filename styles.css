@@ -874,3 +874,5 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .mh-ghost { border: 1.5px solid rgba(255,255,255,.7); color: #fff; background: rgba(0,0,0,.15); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .mh-ghost svg { width: 16px; height: 16px; }
 .mhero-list { margin-top: 4px; }
+.dup-note { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font-size: 13px; color: var(--gold-soft); background: rgba(227,194,107,.08); border: 1px solid rgba(227,194,107,.28); border-radius: 10px; padding: 9px 12px; margin: -2px 0 12px; }
+.dup-note svg { width: 16px; height: 16px; flex-shrink: 0; }

@@ -1820,7 +1820,7 @@ async function renderPodcasts() {
     <label class="search">${ICON.search}<input id="podSearch" type="search" placeholder="Search and discover podcasts" value="${esc(state.podQuery)}" aria-label="Search podcasts"></label>
     <div class="chips">${POD_CATS.map((c, i) => c.sub ? '' : `<button class="chip ${!state.podQuery && activeChip === i ? 'active' : ''}" data-act="pod-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
     ${inProgress ? continueCard(inProgress) : ''}
-    ${!state.podQuery && cat.islamic ? `${section('Islamic podcasts')}<div class="cats">${ISLAMIC_CATS.map(catCard).join('')}</div>` : ''}
+    ${!state.podQuery && cat.islamic ? `<div class="sec-head"><h2 class="eyebrow cat-head">${ORNAMENT} Islamic topics &amp; categories</h2></div><div class="cats cats-wide">${ISLAMIC_CATS.map(catCard).join('')}</div>` : ''}
     ${!state.podQuery && cat.sub ? `<div class="crumb"><button class="chip" data-act="pod-cat" data-i="${cat.parent}">${ICON.back} Islamic</button>
       <div class="crumb-head"><img src="${cat.img}" alt=""><div><div class="show-title">${esc(cat.label)}</div><div class="cat-ar" lang="ar" dir="rtl">${esc(cat.ar)}</div><div class="item-sub">${esc(cat.desc)}</div></div></div></div>` : ''}
     <div id="podList">${skeletonList(6)}</div>`;

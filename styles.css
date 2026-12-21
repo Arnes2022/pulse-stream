@@ -970,3 +970,14 @@ img.avatar { object-fit: cover; background: var(--chip); }
 @media (min-width: 700px) { .sites { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1200px) { .sites { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .site { min-width: 0; overflow: hidden; }
+/* Islamic topics (Podcast page): wide picture, dark text panel (from the design) */
+.cats-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 960px) { .cats-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; } }
+.cats-wide .cat { background: #1f2022; border: 1px solid rgba(255,255,255,.09); border-radius: 18px; box-shadow: 0 12px 28px rgba(0,0,0,.4); }
+.cats-wide .cat img { aspect-ratio: 16 / 10; }
+@media (min-width: 700px) { .cats-wide .cat img { aspect-ratio: 938 / 428; } }
+.cats-wide .cat-text { padding: 12px 14px 14px; gap: 3px; }
+.cats-wide .cat-title { color: #fff; font-size: 13px; letter-spacing: .3px; }
+.cats-wide .cat-ar { color: var(--gold, #D4AF37); font-size: 14px; }
+.cats-wide .cat-desc { color: #b9bcc2; font-size: 12px; }
+@media (min-width: 960px) { .cats-wide .cat-text { padding: 16px 20px 18px; } .cats-wide .cat-title { font-size: 17px; } .cats-wide .cat-ar { font-size: 17px; } .cats-wide .cat-desc { font-size: 14px; } }

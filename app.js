@@ -112,12 +112,12 @@ GENRES.push(
   { key: 'nasheeds', label: 'Islamic Nasheeds', terms: ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'maher zain', 'sami yusuf', 'نشيد'], color: 'var(--green)', hidden: true });
 GENRES.find((g) => g.key === 'nasheed').terms = ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'نشيد'];
 const MUSIC_CATS = [
-  { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds & vocals', img: 'assets/cat-nasheeds.jpg', view: 'music' },
-  { label: 'Quran Recitation', sub: 'Different reciters & surahs', img: 'assets/cat-quranrec.jpg', view: 'islam/quran' },
-  { label: 'Duas & Dhikr', sub: 'Daily supplications & remembrance', img: 'assets/cat-dua.jpg', act: 'pod-sub', key: 'dua' },
-  { label: 'Islamic Podcasts', sub: 'Knowledge, news & reflections', img: 'assets/cat-podcasts.jpg', view: 'podcasts' },
-  { label: 'Lectures & Knowledge', sub: 'Scholars, history & wisdom', img: 'assets/cat-lectures.jpg', act: 'pod-sub', key: 'lectures' },
-  { label: 'Videos & Documentaries', sub: 'Islamic channels & nature films', img: 'assets/cat-videos.jpg', view: 'videos' },
+  { label: 'Nasheed', sub: 'Beautiful nasheeds & vocals', img: 'assets/cat-nasheeds.jpg', view: 'music' },
+  { label: 'Quran', sub: 'Different reciters & surahs', img: 'assets/cat-quranrec.jpg', view: 'islam/quran' },
+  { label: 'Dua', sub: 'Daily supplications & remembrance', img: 'assets/cat-dua.jpg', act: 'pod-sub', key: 'dua' },
+  { label: 'Podcast', sub: 'Knowledge, news & reflections', img: 'assets/cat-podcasts.jpg', view: 'podcasts' },
+  { label: 'Lectures', sub: 'Scholars, history & wisdom', img: 'assets/cat-lectures.jpg', act: 'pod-sub', key: 'lectures' },
+  { label: 'Videos', sub: 'Islamic channels & nature films', img: 'assets/cat-videos.jpg', view: 'videos' },
 ];
 async function genreSongs(g) {
   if (lists['g-' + g.key]?.length) return lists['g-' + g.key];
@@ -1481,44 +1481,44 @@ const epRow = (t, list, i) => itemRow(t, list, i, { extra: dlButton(t.id, list, 
 
 /* ----- Videos: latest uploads from chosen YouTube channels (their public RSS feeds), played in YouTube's own player ----- */
 const YT_CHANNELS = [
-  { id: 'UC3vHW2h22WE-pNi5WJtRIjg', name: 'Yaqeen Institute', group: 'islamic' },
+  { id: 'UC3vHW2h22WE-pNi5WJtRIjg', name: 'Yaqeen', group: 'islamic' },
   { id: 'UCNB_OaI4524fASt8h0IL8dw', name: 'Mufti Menk', group: 'islamic' },
   { id: 'UCtm8rtofLSnaIBi3noB0INg', name: 'Omar Suleiman', group: 'islamic' },
-  { id: 'UCQHRLH8RQIrdGWMhf5heWiA', name: 'OnePath Network', group: 'islamic' },
+  { id: 'UCQHRLH8RQIrdGWMhf5heWiA', name: 'OnePath', group: 'islamic' },
   { id: 'UCHGAqdQBKTVON_FUCIYCh3Q', name: 'MercifulServant', group: 'islamic' },
-  { id: 'UCRtiU-lpcBSi-ipFKyfIkug', name: 'Nouman Ali Khan · Bayyinah', group: 'islamic' },
+  { id: 'UCRtiU-lpcBSi-ipFKyfIkug', name: 'Nouman Ali Khan', group: 'islamic' },
   { id: 'UCWsdcrre0WbCWML_PnuzoAg', name: 'Assim Al-Hakeem', group: 'islamic' },
-  { id: 'UCeCAQhKbU2ETNWxWxB94HgA', name: 'The Muslim Lantern', group: 'islamic' },
+  { id: 'UCeCAQhKbU2ETNWxWxB94HgA', name: 'Muslim Lantern', group: 'islamic' },
   { id: 'UC_R_mftD1FUNCKOq20jI_TA', name: 'WhyIslam', group: 'islamic' },
   { id: 'UCMBXjVFU51CJ047U1Wp3JKQ', name: 'Maher Zain', group: 'nasheeds' },
   { id: 'UCMBNjDVgy1lc_FyePVg60_Q', name: 'Sami Yusuf', group: 'nasheeds' },
-  { id: 'UCBq5hp6DvwWam2XOXw6lYJA', name: 'Awakening Music', group: 'nasheeds' },
-  { id: 'UCheBIbE_7Trrhatjt9LIteQ', name: 'محمد المقيط · Muhammad Al-Muqit', group: 'nasheeds' },
-  { id: 'UCmMcOjsVehVlEOteyrhjI2Q', name: 'مشاري العفاسي · Alafasy', group: 'nasheeds' },
-  { id: 'UCB9Iev_eM4rQBlaaVr0qVxw', name: 'حمود الخضر · Humood', group: 'nasheeds' },
-  { id: 'UCzVyRGnKoxIXPxnx31ZfiOQ', name: 'مسعود كُرتِس · Mesut Kurtis', group: 'nasheeds' },
-  { id: 'UC1K5QaAMxnVBkLX50UfNobw', name: 'Ethio Neshida & Menzuma', group: 'nasheeds' },
-  { id: 'UCrGdgMLgAo2LBtMT_POwlWw', name: 'Nejashi Studio · Oromo nashida', group: 'nasheeds' },
-  { id: 'UCT13Cc473Y7XT7PIhoN1DLA', name: 'مديح سوداني · Sudanese madeeh', group: 'nasheeds' },
-  { id: 'UCn3sqq8MRQOH-0uWry-E3Cw', name: 'أجمل المدائح النبوية · Sudan', group: 'nasheeds' },
+  { id: 'UCBq5hp6DvwWam2XOXw6lYJA', name: 'Awakening', group: 'nasheeds' },
+  { id: 'UCheBIbE_7Trrhatjt9LIteQ', name: 'Al-Muqit', group: 'nasheeds' },
+  { id: 'UCmMcOjsVehVlEOteyrhjI2Q', name: 'Mishary', group: 'nasheeds' },
+  { id: 'UCB9Iev_eM4rQBlaaVr0qVxw', name: 'Humood', group: 'nasheeds' },
+  { id: 'UCzVyRGnKoxIXPxnx31ZfiOQ', name: 'Mesut Kurtis', group: 'nasheeds' },
+  { id: 'UC1K5QaAMxnVBkLX50UfNobw', name: 'Ethio Neshida', group: 'nasheeds' },
+  { id: 'UCrGdgMLgAo2LBtMT_POwlWw', name: 'Oromo Nashida', group: 'nasheeds' },
+  { id: 'UCT13Cc473Y7XT7PIhoN1DLA', name: 'Sudan Madeeh', group: 'nasheeds' },
+  { id: 'UCn3sqq8MRQOH-0uWry-E3Cw', name: 'Sudan Madeeh 2', group: 'nasheeds' },
   { id: 'UCriMjuMrhDlxSzieh5NnLYQ', name: 'Nejashi TV', group: 'ethiopian' },
   { id: 'UCVcc_sbg3AcXLV9vVufJrGg', name: 'EBS TV', group: 'ethiopian' },
-  { id: 'UCNye-wNBqNL5ZzHSJj3l8Bg', name: 'Al Jazeera English', group: 'news' },
+  { id: 'UCNye-wNBqNL5ZzHSJj3l8Bg', name: 'Al Jazeera', group: 'news' },
   { id: 'UC16niRr50-MSBwiO3YDb3RA', name: 'BBC News', group: 'news' },
   { id: 'UCknLrEdhRCp1aegoMqRaCZg', name: 'DW News', group: 'news' },
   { id: 'UCwmZiChSryoWQCZMIQezgTg', name: 'BBC Earth', group: 'nature' },
-  { id: 'UCMmaBzfCCwZ2KqaBJjkj0fw', name: 'Kings and Generals', group: 'history' },
+  { id: 'UCMmaBzfCCwZ2KqaBJjkj0fw', name: 'Kings & Generals', group: 'history' },
   { id: 'UCsXVk37bltHxD1rDPwtNM8Q', name: 'Kurzgesagt', group: 'science' },
   { id: 'UCHnyfMqiRRG1u-2MsSQLbXA', name: 'Veritasium', group: 'science' },
   { id: 'UCLA_DiR1FfKNvjuUpBHmylQ', name: 'NASA', group: 'science' },
   { id: 'UCZYTClx2T1of7BRZ86-8fow', name: 'SciShow', group: 'science' },
   { id: 'UCsooa4yRKGN_zEE8iknghZA', name: 'TED-Ed', group: 'science' },
-  { id: 'UCBJycsmduvYEL83R_U4JriQ', name: 'Marques Brownlee', group: 'science' },
+  { id: 'UCBJycsmduvYEL83R_U4JriQ', name: 'MKBHD', group: 'science' },
   { id: 'UCW39zufHfsuGgpLviKh297Q', name: 'DW Documentary', group: 'documentary' },
   { id: 'UCijcd0GR0fkxCAZwkiuWqtQ', name: 'Free Documentary', group: 'documentary' },
-  { id: 'UCpVm7bg6pXKo1Pr6k5kxG9A', name: 'National Geographic', group: 'nature' },
+  { id: 'UCpVm7bg6pXKo1Pr6k5kxG9A', name: 'Nat Geo', group: 'nature' },
 ];
-const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['ethiopian', 'Ethiopian'], ['history', 'History'], ['documentary', 'Documentary'], ['science', 'Science & Tech'], ['news', 'News'], ['nature', 'Nature']];
+const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['ethiopian', 'Ethiopian'], ['history', 'History'], ['documentary', 'Documentary'], ['science', 'Science'], ['news', 'News'], ['nature', 'Nature']];
 const ytCache = new Map();
 async function ytFeed(ch) {
   const hit = ytCache.get(ch.id);
@@ -1678,10 +1678,10 @@ async function renderHome() {
     <div id="newEps"></div>
     ${section('Islamic', 'islam')}
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
-    <div class="sec-head"><h2 class="eyebrow cat-head">Explore categories ${ORNAMENT}</h2></div>
+    <div class="sec-head"><h2 class="eyebrow cat-head">Explore ${ORNAMENT}</h2></div>
     <div class="mcats mcats-wide">${MUSIC_CATS.map(musicCat).join('')}</div>
-    <div class="explore-more">${[['History', 'video-go', 'history'], ['Documentaries', 'video-go', 'documentary'], ['Science & Tech', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Ethiopian', 'video-go', 'ethiopian'], ['Live radio', 'goto', 'radio'], ['Useful sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
-    ${section('Watch · Islamic', 'videos')}
+    <div class="explore-more">${[['History', 'video-go', 'history'], ['Documentary', 'video-go', 'documentary'], ['Science', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Ethiopian', 'video-go', 'ethiopian'], ['Radio', 'goto', 'radio'], ['Sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
+    ${section('Watch', 'videos')}
     <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>
     ${section('Nasheeds', 'music')}
     <div class="row" id="homeNasheeds">${rowSkeleton(4, 240, 190)}</div>
@@ -1772,8 +1772,8 @@ async function renderMusic() {
   const chans = YT_CHANNELS.filter((c) => c.group === 'nasheeds');
   const one = state.nasheedChannel && chans.find((c) => c.id === state.nasheedChannel);
   main.innerHTML = `
-    <div class="header"><h1 class="h-wide">Nasheeds</h1></div>
-    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Full nasheeds: Arabic (Al-Muqit, Alafasy, Humood, Mesut Kurtis), Maher Zain, Sami Yusuf, Ethiopian neshida & menzuma, Oromo nashida and Sudanese madeeh</div></div></div>
+    <div class="header"><h1 class="h-wide">Nasheed</h1></div>
+    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Nasheed</div><div class="item-sub">Full nasheeds: Arabic (Al-Muqit, Alafasy, Humood, Mesut Kurtis), Maher Zain, Sami Yusuf, Ethiopian neshida & menzuma, Oromo nashida and Sudanese madeeh</div></div></div>
     <div class="chips">${[`<button class="chip ${one ? '' : 'active'}" data-act="nasheed-channel" data-key="">All</button>`, ...chans.map((c) => `<button class="chip ${one?.id === c.id ? 'active' : ''}" data-act="nasheed-channel" data-key="${c.id}">${esc(c.name)}</button>`)].join('')}</div>
     <div class="vgrid" id="vgrid">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:16/12;border-radius:14px"></div>').join('')}</div>`;
   try {

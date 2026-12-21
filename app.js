@@ -1457,10 +1457,9 @@ const epRow = (t, list, i) => itemRow(t, list, i, { extra: dlButton(t.id, list, 
 /* ----- Home ----- */
 async function renderHome() {
   const hour = new Date().getHours();
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const inProgress = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at)[0];
   main.innerHTML = `
-    <div class="header"><div class="home-brand"><img class="home-logo" src="assets/icon-192.png" alt="" width="44" height="44"><div><div class="greet">${greet}</div><div class="brand-sm">${APP_NAME}</div></div></div>
+    <div class="header"><div class="home-brand"><img class="home-logo" src="assets/icon-192.png" alt="" width="44" height="44"><div class="brand-sm">${APP_NAME}</div></div>
       <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="search" aria-label="Search">${ICON.search}</button>
       <button class="round avatar-btn" data-act="goto" data-view="account" aria-label="${state.me ? 'Your profile' : 'Sign in'}">${state.me ? avatar(state.me, 'sm') : ICON.user}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>

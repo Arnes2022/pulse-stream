@@ -1672,6 +1672,7 @@ async function renderHome() {
       <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="search" aria-label="Search">${ICON.search}</button>
       <button class="round avatar-btn" data-act="goto" data-view="account" aria-label="${state.me ? 'Your profile' : 'Sign in'}">${state.me ? avatar(state.me, 'sm') : ICON.user}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>
+    ${heroSlides()}
     ${weatherCard()}
     ${state.history.length ? `${section('Recently played', 'library')}<div class="row">${(lists.history = state.history).slice(0, 12).map((t, i) => histTile(t, i)).join('')}</div>` : ''}
     ${inProgress ? continueCard(inProgress) : ''}
@@ -1688,6 +1689,7 @@ async function renderHome() {
     ${section('Live radio', 'radio')}
     <div class="row" id="homeRadio">${rowSkeleton(5, 132, 170)}</div>`;
   renderNewEpisodes();
+  heroRun();
   fillWeather();
   ytLatest(YT_CHANNELS.filter((c) => c.group === 'islamic')).then((L) => {
     if (state.view !== 'home' || !$('#homeVideos')) return;
@@ -1803,10 +1805,54 @@ function renderGenre() {
 
 /* ----- Podcasts ----- */
 // Podcast page "Categories": big picture cards that open into a row of episodes (from the design video).
+// Home banner: a slideshow that previews Documentary, History and Technology & Science.
+const HERO = [
+  { key: 'doc', badge: 'Documentary · وثائقي', title: 'Forests, Oceans & Wildlife', text: 'Films that bring the wonders of creation close: mountains, rivers and the animals that live there.', img: 'pod-documentary' },
+  { key: 'history', badge: 'History · التاريخ', title: 'Arches & Golden Lanterns', text: 'Journey through the luminous courts, manuscripts, and scholars of Islamic civilization.', img: 'pod-history' },
+  { key: 'science', badge: 'Technology & Science · العلوم والتقنية', title: 'Cosmos & Molecules', text: 'From distant galaxies to the tiny building blocks of life, explained clearly.', img: 'pod-science' },
+];
+let heroTimer = null;
+function heroSlides() {
+  return `<section class="hero-slides" id="heroSlides" aria-roledescription="carousel" aria-label="Discover">
+    ${HERO.map((h, i) => `<button class="hs ${i === 0 ? 'on' : ''}" data-act="pcat-home" data-key="${h.key}" aria-hidden="${i !== 0}" tabindex="${i === 0 ? 0 : -1}">
+      <img src="assets/${h.img}.jpg" alt="" ${i ? 'loading="lazy"' : ''}><span class="hs-shade"></span>
+      <span class="hs-badge">${h.badge}</span>
+      <span class="hs-text"><b>${h.title}</b><small>${h.text}</small></span></button>`).join('')}
+    <button class="hs-pause" data-act="hero-pause" aria-label="Pause slideshow">${ICON.pause || '❚❚'}</button>
+    <div class="hs-foot"><div class="hs-bar"><i id="hsFill"></i></div><span id="hsCount">01 / ${String(HERO.length).padStart(2, '0')}</span></div>
+    <div class="hs-dots">${HERO.map((_, i) => `<button class="${i === 0 ? 'on' : ''}" data-act="hero-go" data-i="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}</div>
+  </section>`;
+}
+const HERO_MS = 6000;
+let heroIdx = 0, heroStart = 0, heroPaused = false;
+function heroShow(i) {
+  const box = $('#heroSlides'); if (!box) return;
+  heroIdx = (i + HERO.length) % HERO.length; heroStart = performance.now();
+  box.querySelectorAll('.hs').forEach((el, k) => { el.classList.toggle('on', k === heroIdx); el.setAttribute('aria-hidden', k !== heroIdx); el.tabIndex = k === heroIdx ? 0 : -1; });
+  box.querySelectorAll('.hs-dots button').forEach((el, k) => el.classList.toggle('on', k === heroIdx));
+  const c = $('#hsCount'); if (c) c.textContent = `${String(heroIdx + 1).padStart(2, '0')} / ${String(HERO.length).padStart(2, '0')}`;
+}
+function heroRun() {
+  cancelAnimationFrame(heroTimer); heroShow(0);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let pausedAt = 0;
+  const tick = (now) => {
+    const box = $('#heroSlides'); if (!box) return;
+    if (heroPaused || document.hidden || reduce) { if (!pausedAt) pausedAt = now; }
+    else { if (pausedAt) { heroStart += now - pausedAt; pausedAt = 0; } const f = Math.min(1, (now - heroStart) / HERO_MS); const fill = $('#hsFill'); if (fill) fill.style.width = (f * 100) + '%'; if (f >= 1) heroShow(heroIdx + 1); }
+    heroTimer = requestAnimationFrame(tick);
+  };
+  heroTimer = requestAnimationFrame(tick);
+  // swipe
+  const box = $('#heroSlides'); let x0 = null;
+  box?.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  box?.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { heroShow(heroIdx + (dx < 0 ? 1 : -1)); heroSwiped = true; setTimeout(() => { heroSwiped = false; }, 300); } });
+}
+let heroSwiped = false;
 const PCATS = [
   { key: 'doc', title: 'Documentary', sub: 'Explore nature & wildlife', img: 'pod-documentary', groups: ['documentary', 'nature'], podcasts: 'Documentaries' },
   { key: 'history', title: 'History', sub: 'Ancient civilizations & stories', img: 'pod-history', groups: ['history'], podcasts: 'History' },
-  { key: 'science', title: 'Science', sub: 'Cosmos, molecules & innovation', img: 'pod-science', groups: ['science'], podcasts: 'Technology & Science' },
+  { key: 'science', title: 'Technology & Science', sub: 'Cosmos, molecules & innovation', img: 'pod-science', groups: ['science'], podcasts: 'Technology & Science' },
 ];
 function pcatPanel() {
   const c = PCATS.find((x) => x.key === state.pcatOpen); if (!c) return '';
@@ -3648,6 +3694,9 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'pod-cat': state.podCat = i; state.podQuery = ''; renderPodcasts(); break;
+    case 'hero-pause': { heroPaused = !heroPaused; el.innerHTML = heroPaused ? ICON.play : (ICON.pause || '❚❚'); el.setAttribute('aria-label', heroPaused ? 'Play slideshow' : 'Pause slideshow'); break; }
+    case 'hero-go': heroShow(i); break;
+    case 'pcat-home': { if (heroSwiped) break; state.pcatOpen = el.dataset.key; state.podCat = 0; state.podQuery = ''; state.podShow = null; go('podcasts'); setTimeout(() => $('#pcatPanel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400); break; }
     case 'pcat-open': {
       state.pcatOpen = state.pcatOpen === el.dataset.key ? '' : el.dataset.key;
       $$('.pcat').forEach((b) => { const on = b.dataset.key === state.pcatOpen; b.classList.toggle('on', on); b.setAttribute('aria-expanded', on); });

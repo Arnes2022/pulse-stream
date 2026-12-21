@@ -1820,7 +1820,9 @@ async function renderPodcasts() {
     <label class="search">${ICON.search}<input id="podSearch" type="search" placeholder="Search and discover podcasts" value="${esc(state.podQuery)}" aria-label="Search podcasts"></label>
     <div class="chips">${POD_CATS.map((c, i) => c.sub ? '' : `<button class="chip ${!state.podQuery && activeChip === i ? 'active' : ''}" data-act="pod-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
     ${inProgress ? continueCard(inProgress) : ''}
-    ${!state.podQuery && cat.islamic ? `<div class="sec-head"><h2 class="eyebrow cat-head">${ORNAMENT} Islamic topics &amp; categories</h2></div><div class="cats cats-wide">${ISLAMIC_CATS.map(catCard).join('')}</div>` : ''}
+    ${!state.podQuery && cat.islamic ? `<div class="sec-head"><h2 class="eyebrow">Categories</h2></div>
+    <div class="pcats">${[['Documentary', 'Explore nature & wildlife', 'pod-documentary', 'Documentaries'], ['History', 'Ancient civilizations & stories', 'pod-history', 'History'], ['Science', 'Cosmos, molecules & innovation', 'pod-science', 'Technology & Science']].map(([t, sub, img, cat]) => `<button class="pcat" data-act="pod-cat-label" data-key="${cat}"><img src="assets/${img}.jpg" alt="" loading="lazy"><span class="pcat-text"><b>${t}</b><small>${sub}</small></span><span class="pcat-go">${ICON.chev}</span></button>`).join('')}</div>
+    <div class="sec-head"><h2 class="eyebrow cat-head">${ORNAMENT} Islamic topics &amp; categories</h2></div><div class="cats cats-wide">${ISLAMIC_CATS.map(catCard).join('')}</div>` : ''}
     ${!state.podQuery && cat.sub ? `<div class="crumb"><button class="chip" data-act="pod-cat" data-i="${cat.parent}">${ICON.back} Islamic</button>
       <div class="crumb-head"><img src="${cat.img}" alt=""><div><div class="show-title">${esc(cat.label)}</div><div class="cat-ar" lang="ar" dir="rtl">${esc(cat.ar)}</div><div class="item-sub">${esc(cat.desc)}</div></div></div></div>` : ''}
     <div id="podList">${skeletonList(6)}</div>`;
@@ -3612,6 +3614,7 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'pod-cat': state.podCat = i; state.podQuery = ''; renderPodcasts(); break;
+    case 'pod-cat-label': { const k = POD_CATS.findIndex((c) => c.label === el.dataset.key); if (k >= 0) { state.podCat = k; state.podQuery = ''; renderPodcasts(); main.scrollTop = 0; window.scrollTo(0, 0); } break; }
     case 'pod-sub': {
       state.podCat = POD_CATS.findIndex((c) => c.key === el.dataset.key); state.podQuery = ''; state.podShow = null;
       if (state.view === 'podcasts' && location.hash === '#podcasts') { renderPodcasts(); main.scrollTop = 0; window.scrollTo(0, 0); } else go('podcasts');

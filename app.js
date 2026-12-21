@@ -1169,6 +1169,13 @@ function mixSeeds() {
   state.history.forEach((t, i) => t.kind === 'song' && t.artist && !/demo/i.test(t.artist) && score.set(t.artist, (score.get(t.artist) || 0) + Math.max(0.3, 1 - i / 40)));
   return [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([a]) => a);
 }
+// "Maher Zain", "Maher Zain & Humood Alkhudher" → Maher Zain, Humood Alkhudher (each name once)
+function uniqArtists(list) {
+  const seen = new Set(), out = [];
+  list.flatMap((a) => String(a || '').split(/\s*(?:&|,|\bfeat\.?|\bft\.?|\bx\b|\band\b)\s*/i)).map((x) => x.trim()).filter(Boolean)
+    .forEach((n) => { const k = n.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(n); } });
+  return out;
+}
 async function dailyMix() {
   const seeds = mixSeeds();
   const cached = load('dailyMix', null);
@@ -1628,7 +1635,7 @@ function mixCard(mix) {
     <div class="mix-art">${arts.length >= 4 ? arts.map((a) => `<img src="${esc(a)}" alt="">`).join('') : `<span class="mix-ph">${ICON.sparkle}</span>`}</div>
     <div class="mix-body"><div class="mix-label">${ICON.sparkle} Daily Mix · ${new Date().toLocaleDateString(undefined, { weekday: 'long' })}</div>
       <div class="mix-title">Made for you</div>
-      <div class="mix-sub">${mix ? (mix.based.length ? 'With ' + esc(mix.based.join(', ')) + ' and more' : 'A fresh mix every day. Like songs to make it yours.') : 'Getting today’s mix ready…'}</div>
+      <div class="mix-sub">${mix ? (mix.based.length ? 'With ' + esc(uniqArtists(mix.based).slice(0, 3).join(', ')) + ' and more' : 'A fresh mix every day. Like songs to make it yours.') : 'Getting today’s mix ready…'}</div>
       <div class="mix-btns"><button class="btn btn-gold" data-act="mix-play" ${mix ? '' : 'disabled'}>${ICON.play} Play</button>
       <button class="btn" data-act="mix-shuffle" ${mix ? '' : 'disabled'}>${ICON.shuffle} Shuffle</button></div></div></div>`;
 }

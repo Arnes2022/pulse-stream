@@ -891,7 +891,7 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .panel.settings .setting-row .btn { flex-shrink: 0; }
 .panel.settings a.btn { text-decoration: none; }
 .home-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.home-logo { width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; box-shadow: 0 4px 18px rgba(80, 120, 255, .25); }
+.home-logo { width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; box-shadow: 0 0 0 1px rgba(212, 175, 55, .35), 0 4px 14px rgba(0, 0, 0, .35); }
 @media (min-width: 960px) { .home-logo { display: none; } }
 .home-brand .greet, .home-brand .brand-sm { white-space: nowrap; }
 @media (max-width: 959px) { .home-brand .brand-sm { font-size: 20px; letter-spacing: 3px; } .home-brand .greet { letter-spacing: 2px; } }
@@ -925,3 +925,7 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .wx-day { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; flex: 1; }
 .wx-day small { color: var(--muted, #a3a8b0); font-size: 11px; }
 .wx-day i { font-style: normal; font-size: 18px; }
+/* Card titles: up to two lines instead of cutting mid-word */
+.tile-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; font-size: 11.5px; letter-spacing: .2px; overflow-wrap: break-word; }
+.tile-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-title { text-transform: none; font-size: 13px; font-weight: 700; letter-spacing: 0; }

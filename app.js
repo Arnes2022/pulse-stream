@@ -210,6 +210,7 @@ const RADIO_CATS = [
   { label: 'Ethiopia', q: [{ countrycode: 'ET' }, { language: 'amharic' }, { language: 'oromo' }, { language: 'tigrinya' }, { tag: 'ethiopia' }, { tag: 'amharic' }] },
   { label: 'International', q: [{}] },
   { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
+  { label: 'Sudan & Madeeh', q: [{ name: 'مديح' }, { countrycode: 'SD' }] },
   { label: 'Arabic', q: [{ language: 'arabic' }] },
   { label: 'Nature sounds', q: [{ tag: 'nature' }, { tag: 'nature sounds' }, { tag: 'rain' }, { tag: 'relaxation' }] },
 ];
@@ -1492,6 +1493,10 @@ const YT_CHANNELS = [
   { id: 'UCMBXjVFU51CJ047U1Wp3JKQ', name: 'Maher Zain', group: 'nasheeds' },
   { id: 'UCMBNjDVgy1lc_FyePVg60_Q', name: 'Sami Yusuf', group: 'nasheeds' },
   { id: 'UCBq5hp6DvwWam2XOXw6lYJA', name: 'Awakening Music', group: 'nasheeds' },
+  { id: 'UC1K5QaAMxnVBkLX50UfNobw', name: 'Ethio Neshida & Menzuma', group: 'nasheeds' },
+  { id: 'UCrGdgMLgAo2LBtMT_POwlWw', name: 'Nejashi Studio · Oromo nashida', group: 'nasheeds' },
+  { id: 'UCriMjuMrhDlxSzieh5NnLYQ', name: 'Nejashi TV', group: 'ethiopian' },
+  { id: 'UCVcc_sbg3AcXLV9vVufJrGg', name: 'EBS TV', group: 'ethiopian' },
   { id: 'UCNye-wNBqNL5ZzHSJj3l8Bg', name: 'Al Jazeera English', group: 'news' },
   { id: 'UC16niRr50-MSBwiO3YDb3RA', name: 'BBC News', group: 'news' },
   { id: 'UCknLrEdhRCp1aegoMqRaCZg', name: 'DW News', group: 'news' },
@@ -1507,7 +1512,7 @@ const YT_CHANNELS = [
   { id: 'UCijcd0GR0fkxCAZwkiuWqtQ', name: 'Free Documentary', group: 'documentary' },
   { id: 'UCpVm7bg6pXKo1Pr6k5kxG9A', name: 'National Geographic', group: 'nature' },
 ];
-const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['history', 'History'], ['documentary', 'Documentary'], ['science', 'Science & Tech'], ['news', 'News'], ['nature', 'Nature']];
+const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['ethiopian', 'Ethiopian'], ['history', 'History'], ['documentary', 'Documentary'], ['science', 'Science & Tech'], ['news', 'News'], ['nature', 'Nature']];
 const ytCache = new Map();
 async function ytFeed(ch) {
   const hit = ytCache.get(ch.id);
@@ -1669,7 +1674,7 @@ async function renderHome() {
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
     <div class="sec-head"><h2 class="eyebrow cat-head">Explore categories ${ORNAMENT}</h2></div>
     <div class="mcats mcats-wide">${MUSIC_CATS.map(musicCat).join('')}</div>
-    <div class="explore-more">${[['History', 'video-go', 'history'], ['Documentaries', 'video-go', 'documentary'], ['Science & Tech', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Live radio', 'goto', 'radio'], ['Useful sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
+    <div class="explore-more">${[['History', 'video-go', 'history'], ['Documentaries', 'video-go', 'documentary'], ['Science & Tech', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Ethiopian', 'video-go', 'ethiopian'], ['Live radio', 'goto', 'radio'], ['Useful sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
     ${section('Watch · Islamic', 'videos')}
     <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>
     ${section('Nasheeds', 'music')}
@@ -1762,7 +1767,7 @@ async function renderMusic() {
   const one = state.nasheedChannel && chans.find((c) => c.id === state.nasheedChannel);
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Nasheeds</h1></div>
-    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Full nasheeds from Maher Zain, Sami Yusuf, Awakening and more</div></div></div>
+    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Full nasheeds from Maher Zain, Sami Yusuf, Awakening, Ethiopian neshida & menzuma and Oromo nashida</div></div></div>
     <div class="chips">${[`<button class="chip ${one ? '' : 'active'}" data-act="nasheed-channel" data-key="">All</button>`, ...chans.map((c) => `<button class="chip ${one?.id === c.id ? 'active' : ''}" data-act="nasheed-channel" data-key="${c.id}">${esc(c.name)}</button>`)].join('')}</div>
     <div class="vgrid" id="vgrid">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:16/12;border-radius:14px"></div>').join('')}</div>`;
   try {

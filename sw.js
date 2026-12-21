@@ -1,5 +1,5 @@
 // Keeps the app itself available offline. Online music, podcasts and lyrics still need a connection.
-const CACHE = 'pulse-stream-v50';
+const CACHE = 'pulse-stream-v51';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './manifest.json', './assets/midnight-pulse.mp3', './assets/icon-512.png', './assets/icon-192.png', './assets/cat-nasheeds.jpg', './assets/cat-quranrec.jpg', './assets/cat-podcasts.jpg', './assets/cat-videos.jpg', './assets/cat-dua.jpg', './assets/cat-lectures.jpg', './assets/cat-reminders.jpg', './assets/cat-quran.jpg', './assets/cat-prophets.jpg', './assets/cat-dua.jpg', './assets/music-popular.jpg', './assets/music-nasheeds.jpg', './assets/music-quran.jpg', './assets/music-podcasts.jpg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

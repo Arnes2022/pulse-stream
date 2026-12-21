@@ -179,10 +179,14 @@ const POD_CATS = [
     keep: (s) => /news/i.test(s.genres.join(' ') + ' ' + s.title) },
   { label: 'Nature & Science', terms: ['nature', 'wildlife', 'bbc earth', 'national geographic', 'nature sounds', 'animals', 'ocean', 'planet earth', 'environment', 'natural history', 'science'],
     keep: (s) => /nature|natural|science|earth|wildlife|animal|environment|ocean|planet/i.test(s.genres.join(' ') + ' ' + s.title) },
+  { label: 'History', terms: ['history', 'islamic history', 'world history', 'history podcast', 'ancient history', 'history of africa', 'ethiopian history', 'ottoman history', 'history of islam'],
+    keep: (s) => /history/i.test(s.genres.join(' ') + ' ' + s.title) },
+  { label: 'Documentaries', terms: ['documentary', 'documentary podcast', 'investigative documentary', 'bbc documentary', 'audio documentary', 'true stories documentary'],
+    keep: (s) => /documentar|history|society|news/i.test(s.genres.join(' ') + ' ' + s.title) },
   { label: 'Stories', term: 'stories' },
 ];
 // Order of the chips: the four main collections first.
-{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'News', 'Nature & Science', 'Orthodox & Christian', 'International', 'Business & Education'];
+{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'News', 'History', 'Documentaries', 'Nature & Science', 'Orthodox & Christian', 'International', 'Business & Education'];
   const rank = (c) => (first.includes(c.label) ? first.indexOf(c.label) : 99);
   POD_CATS.sort((x, y) => rank(x) - rank(y)); }
 ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
@@ -1490,9 +1494,12 @@ const YT_CHANNELS = [
   { id: 'UC16niRr50-MSBwiO3YDb3RA', name: 'BBC News', group: 'news' },
   { id: 'UCknLrEdhRCp1aegoMqRaCZg', name: 'DW News', group: 'news' },
   { id: 'UCwmZiChSryoWQCZMIQezgTg', name: 'BBC Earth', group: 'nature' },
+  { id: 'UCMmaBzfCCwZ2KqaBJjkj0fw', name: 'Kings and Generals', group: 'history' },
+  { id: 'UCW39zufHfsuGgpLviKh297Q', name: 'DW Documentary', group: 'documentary' },
+  { id: 'UCijcd0GR0fkxCAZwkiuWqtQ', name: 'Free Documentary', group: 'documentary' },
   { id: 'UCpVm7bg6pXKo1Pr6k5kxG9A', name: 'National Geographic', group: 'nature' },
 ];
-const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['news', 'News'], ['nature', 'Nature']];
+const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['history', 'History'], ['documentary', 'Documentary'], ['news', 'News'], ['nature', 'Nature']];
 const ytCache = new Map();
 async function ytFeed(ch) {
   const hit = ytCache.get(ch.id);
@@ -1614,6 +1621,7 @@ async function renderHome() {
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
     <div class="sec-head"><h2 class="eyebrow cat-head">Explore categories ${ORNAMENT}</h2></div>
     <div class="mcats mcats-wide">${MUSIC_CATS.map(musicCat).join('')}</div>
+    <div class="explore-more">${[['History', 'video-go', 'history'], ['Documentaries', 'video-go', 'documentary'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Live radio', 'goto', 'radio']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
     ${section('Watch · Islamic', 'videos')}
     <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>
     ${section('Nasheeds', 'music')}
@@ -3764,6 +3772,7 @@ document.addEventListener('click', (e) => {
     }
     case 'genre-open': state.genreOpen = el.dataset.key; if (state.view === 'music' && location.hash === '#music/genre') renderGenre(); else location.hash = 'music/genre'; break;
     case 'video-play': playVideo(list?.[i]); break;
+    case 'video-go': state.videoGroup = el.dataset.key; state.videoChannel = ''; go('videos'); break;
     case 'video-group': state.videoGroup = el.dataset.key; state.videoChannel = ''; renderVideos(); break;
     case 'video-channel': state.videoChannel = el.dataset.key; renderVideos(); break;
     case 'wx-locate': wxLocate(); break;

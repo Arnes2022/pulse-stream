@@ -950,3 +950,6 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .cat-head { font-size: 13px; }
 @media (min-width: 960px) { .cat-head { font-size: 15px; } .ornament { width: 24px; height: 24px; } }
 .mcats-wide .mcat img[src*="cat-videos"] { object-position: right center; }
+.explore-more { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0 6px; }
+.xchip { padding: 10px 18px; border-radius: 999px; border: 1px solid rgba(212,175,55,.45); color: var(--gold, #D4AF37); font-weight: 700; font-size: 13px; letter-spacing: .3px; background: rgba(212,175,55,.06); }
+.xchip:hover { background: rgba(212,175,55,.14); }

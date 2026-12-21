@@ -112,10 +112,10 @@ GENRES.push(
   { key: 'nasheeds', label: 'Islamic Nasheeds', terms: ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'maher zain', 'sami yusuf', 'نشيد'], color: 'var(--green)', hidden: true });
 GENRES.find((g) => g.key === 'nasheed').terms = ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'نشيد'];
 const MUSIC_CATS = [
-  { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds and vocals', img: 'assets/music-nasheeds.jpg', view: 'music' },
-  { label: 'Quran Recitation', sub: 'Different reciters and surahs', img: 'assets/music-quran.jpg', view: 'islam/quran' },
-  { label: 'Podcasts', sub: 'Islamic, news and nature podcasts', img: 'assets/music-podcasts.jpg', view: 'podcasts' },
-  { label: 'Videos', sub: 'Islamic channels, news and nature', img: 'assets/cat-reminders.jpg', view: 'videos' },
+  { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds and vocals', img: 'assets/cat-nasheeds.jpg', view: 'music' },
+  { label: 'Quran Recitation', sub: 'Different reciters and surahs', img: 'assets/cat-quranrec.jpg', view: 'islam/quran' },
+  { label: 'Podcasts', sub: 'Islamic, news and nature podcasts', img: 'assets/cat-podcasts.jpg', view: 'podcasts' },
+  { label: 'Videos', sub: 'Islamic channels, news and nature', img: 'assets/cat-videos.jpg', view: 'videos' },
 ];
 async function genreSongs(g) {
   if (lists['g-' + g.key]?.length) return lists['g-' + g.key];
@@ -127,6 +127,7 @@ async function genreSongs(g) {
   for (let k = 0; k < 30; k++) runs.forEach((r) => { const t = r.status === 'fulfilled' && r.value[k]; if (t && !seen.has(t.id)) { seen.add(t.id); out.push(t); } });
   return (lists['g-' + g.key] = out);
 }
+const ORNAMENT = '<svg class="ornament" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/><rect x="5" y="5" width="14" height="14" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="3.2"/></svg>';
 const musicCat = (c) => `<button class="mcat" ${c.view ? `data-act="goto" data-view="${c.view}"` : `data-act="${c.act}" data-key="${c.key}"`}>
   <img src="${c.img}" alt="" loading="lazy"><span class="mcat-title">${esc(c.label)}</span><span class="mcat-sub">${esc(c.sub)}</span></button>`;
 // Religious categories search many terms at once and keep only shows Apple files under religion,
@@ -1609,8 +1610,8 @@ async function renderHome() {
     <div id="newEps"></div>
     ${section('Islamic', 'islam')}
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
-    ${section('Categories')}
-    <div class="mcats">${MUSIC_CATS.map(musicCat).join('')}</div>
+    <div class="sec-head"><h2 class="eyebrow cat-head">Categories ${ORNAMENT}</h2></div>
+    <div class="mcats mcats-wide">${MUSIC_CATS.map(musicCat).join('')}</div>
     ${section('Watch · Islamic', 'videos')}
     <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>
     ${section('Nasheeds', 'music')}
@@ -1705,7 +1706,7 @@ async function renderMusic() {
     <div class="header"><h1 class="h-wide">Nasheeds</h1></div>
     <label class="search">${ICON.search}<input id="libSearch" type="search" placeholder="Search nasheeds or singers" value="${esc(state.libQuery)}" aria-label="Search nasheeds"></label>
     <div id="results"></div>
-    <div class="nasheed-head"><img src="assets/music-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Beautiful nasheeds and vocals</div>
+    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Beautiful nasheeds and vocals</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-gold" data-act="play" data-list="g-nasheeds" data-i="0">${ICON.play} Play</button>
       <button class="btn" data-act="nasheed-shuffle">${ICON.shuffle} Shuffle</button></div></div></div>
     ${section('Nasheed videos')}

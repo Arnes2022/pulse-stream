@@ -938,3 +938,11 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .vthumb { border-radius: 12px; }
 .vtitle { font-size: 13px; }
 .vsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+/* Home categories: wide picture cards, 2 per row (design from the mockup) */
+.mcats-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+.mcats-wide .mcat img { aspect-ratio: 16 / 10; border-radius: 16px; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 12px 28px rgba(0,0,0,.45); }
+@media (min-width: 700px) { .mcats-wide { gap: 26px 22px; } .mcats-wide .mcat img { aspect-ratio: 1022 / 426; } }
+@media (min-width: 960px) { .mcats-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mcats-wide .mcat-title { font-size: 19px; } .mcats-wide .mcat-sub { font-size: 14px; } }
+.mcats-wide .mcat-title { margin-top: 8px; }
+.cat-head { display: inline-flex; align-items: center; gap: 10px; }
+.ornament { width: 20px; height: 20px; fill: none; stroke: var(--gold, #D4AF37); stroke-width: 1.2; }

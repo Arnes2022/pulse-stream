@@ -890,3 +890,9 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .panel.settings .setting-row:last-child { border-bottom: 0; }
 .panel.settings .setting-row .btn { flex-shrink: 0; }
 .panel.settings a.btn { text-decoration: none; }
+.home-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.home-logo { width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; box-shadow: 0 4px 18px rgba(80, 120, 255, .25); }
+@media (min-width: 960px) { .home-logo { display: none; } }
+.home-brand .greet, .home-brand .brand-sm { white-space: nowrap; }
+@media (max-width: 959px) { .home-brand .brand-sm { font-size: 20px; letter-spacing: 3px; } .home-brand .greet { letter-spacing: 2px; } }
+@media (max-width: 959px) { .home-logo { width: 40px; height: 40px; border-radius: 11px; } .home-brand { gap: 10px; } .home-brand .brand-sm { font-size: 16px; letter-spacing: 2px; } .home-brand .greet { font-size: 11px; letter-spacing: 1.5px; } }

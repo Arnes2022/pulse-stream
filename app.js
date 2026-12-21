@@ -206,7 +206,7 @@ const state = {
   radioCat: 0, radioQuery: '', favTab: 'songs', searchQuery: '',
   history: load('history', []), playlists: load('playlists', []), openPlaylist: null, sleep: null,
   follows: load('follows', []), latest: load('latest', {}), stations: load('stations', []),
-  downloads: new Map(), downloading: new Map(), dlBlocked: new Set(), speed: load('speed', 1),
+  downloads: new Map(), downloading: new Map(), dlBlocked: new Set(), speed: load('speed', 1), autoplay: load('autoplay', true),
   queue: [], index: -1, shuffle: load('shuffle', false), repeat: load('repeat', 'off'),
   liked: load('liked', []), progress: load('progress', {}), files: [],
   lyrics: { status: 'none', lines: [], plain: '', trackId: null }, lyricIdx: -1,
@@ -594,8 +594,27 @@ function toggle() {
   if (!current()) { setQueue([DEMO], 0); return; }
   if (P.paused()) Promise.resolve(P.play()).catch(() => {}); else P.pause();
 }
+// After an episode finishes: the next unplayed episode in time order (the next part of a series),
+// or, if this was the newest, the newest one you haven't heard yet.
+function nextEpisodeIndex() {
+  const cur = state.queue[state.index]; if (!cur || cur.kind !== 'episode') return -1;
+  const when = (t) => Date.parse(t.date || '') || 0;
+  const c = when(cur);
+  const left = state.queue.map((t, i) => [t, i]).filter(([t, i]) => i !== state.index && t.kind === 'episode' && t.id !== cur.id && !isPlayed(t.id));
+  if (!left.length) return -1;
+  if (!c || left.some(([t]) => !when(t))) { const after = left.find(([, i]) => i > state.index); return (after || left[0])[1]; }
+  const newer = left.filter(([t]) => when(t) > c).sort((a, b) => when(a[0]) - when(b[0]));
+  if (newer.length) return newer[0][1];
+  return left.sort((a, b) => when(b[0]) - when(a[0]))[0][1];
+}
 function next(auto = false) {
   if (!state.queue.length) return;
+  if (auto && !state.autoplay && ['episode', 'file'].includes(current()?.kind) && state.repeat !== 'one') { P.pause(); return; }
+  if (auto && !state.shuffle && state.repeat !== 'one' && current()?.kind === 'episode' && !(state.sleep && state.sleep.mode === 'track')) {
+    const j = nextEpisodeIndex();
+    if (j >= 0) { toast('Up next: ' + state.queue[j].title); playIndex(j); } else P.pause();
+    return;
+  }
   if (auto && state.sleep && state.sleep.mode === 'track') { P.pause(); clearSleep(); toast('Sleep timer: playback stopped'); return; }
   if (state.repeat === 'one' && auto) { if (P.apple()) playIndex(state.index); else { P.seek(0); P.play(); } return; }
   let i;
@@ -2579,6 +2598,7 @@ function showNowMenu() {
       ${ep && state.podShow ? opt('nm-show', ICON.show, 'Go to podcast') : ''}
       ${ep && isFollowed(state.podShow?.id) === false && state.podShow ? opt('nm-follow', ICON.plus, 'Follow this podcast') : ''}
       ${ep ? opt('speed', ICON.sparkle, `Playback speed · ${state.speed}×`) : ''}
+      ${ep || t.kind === 'file' ? opt('autoplay', ICON.play, `Autoplay next · ${state.autoplay ? 'On' : 'Off'}`) : ''}
       ${opt('sleep', ICON.moon, state.sleep ? 'Sleep timer · ' + esc(sleepLabel()) : 'Sleep timer')}
       ${opt('share', ICON.share, 'Share')}
       ${!live ? opt('lyrics-full', ICON.expand, ep ? 'Episode notes' : t.kind === 'quran' ? 'Surah text, full screen' : 'Lyrics, full screen') : ''}
@@ -3526,7 +3546,7 @@ document.addEventListener('click', (e) => {
     case 'ep-dl-remove': { const t = state.pendingTrack; closeSheet(); if (t) removeDownload(t.id).then(() => { toast('Download removed'); render(); }); break; }
     case 'ep-info': if (state.pendingTrack) episodeInfo(state.pendingTrack); break;
     case 'ep-show': if (state.pendingTrack) goToShow(state.pendingTrack); break;
-    case 'ep-play': closeSheet(); if (state.pendingTrack) setQueue([state.pendingTrack], 0); break;
+    case 'ep-play': { closeSheet(); const t = state.pendingTrack; if (!t) break; const L = [lists.eps, lists.newEps, lists.fgItems, lists.liked].find((x) => x && x.some((e) => e.id === t.id)); if (L) setQueue(L, L.findIndex((e) => e.id === t.id)); else setQueue([t], 0); break; }
     case 'ep-queue': { const t = state.pendingTrack; if (t) { state.queue.push({ ...t }); toast('Added to queue'); } closeSheet(); break; }
     case 'ep-save': { const t = state.pendingTrack; closeSheet(); toggleLike(t); break; }
     case 'ep-played': { const t = state.pendingTrack; closeSheet(); if (t) { const on = !isPlayed(t.id); setPlayed(t, on); toast(on ? 'Marked as played' : 'Marked as unplayed'); } break; }
@@ -3607,6 +3627,7 @@ document.addEventListener('click', (e) => {
     }
     case 'mix-play': case 'mix-shuffle': state.context = 'Daily Mix'; if (lists.mix?.length) { setQueue(act === 'mix-shuffle' ? seededShuffle(lists.mix, String(Date.now())) : lists.mix, 0); } break;
     case 'search-try': { const inp = $('#allSearch'); if (inp) { inp.value = el.textContent; inp.dispatchEvent(new Event('input')); } break; }
+    case 'autoplay': state.autoplay = !state.autoplay; save('autoplay', state.autoplay); closeSheet(); toast(state.autoplay ? 'Autoplay on: the next episode starts by itself' : 'Autoplay off: stops after each episode'); break;
     case 'speed': {
       const steps = [1, 1.25, 1.5, 1.75, 2, 0.75];
       state.speed = steps[(steps.indexOf(state.speed) + 1) % steps.length]; save('speed', state.speed);

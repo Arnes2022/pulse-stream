@@ -1802,6 +1802,35 @@ function renderGenre() {
 }
 
 /* ----- Podcasts ----- */
+// Podcast page "Categories": big picture cards that open into a row of episodes (from the design video).
+const PCATS = [
+  { key: 'doc', title: 'Documentary', sub: 'Explore nature & wildlife', img: 'pod-documentary', groups: ['documentary', 'nature'], podcasts: 'Documentaries' },
+  { key: 'history', title: 'History', sub: 'Ancient civilizations & stories', img: 'pod-history', groups: ['history'], podcasts: 'History' },
+  { key: 'science', title: 'Science', sub: 'Cosmos, molecules & innovation', img: 'pod-science', groups: ['science'], podcasts: 'Technology & Science' },
+];
+function pcatPanel() {
+  const c = PCATS.find((x) => x.key === state.pcatOpen); if (!c) return '';
+  return `<div class="pcat-panel pcat-${c.key}"><img class="pcat-hero" src="assets/${c.img}.jpg" alt="">
+    <div class="pcat-panel-body"><div class="pcat-panel-head"><h3>${c.title}</h3><span>${c.sub}</span>
+      <button class="btn btn-gold" data-act="pod-cat-label" data-key="${c.podcasts}">${ICON.mic} ${c.title} podcasts</button>
+      <button class="btn" data-act="video-go" data-key="${c.groups[0]}">${ICON.play} All videos</button></div>
+      <div class="pcat-eps" id="pcatEps">${rowSkeleton(4, 200, 150)}</div></div></div>`;
+}
+function fillPcat() {
+  const c = PCATS.find((x) => x.key === state.pcatOpen); if (!c) return;
+  ytLatest(YT_CHANNELS.filter((ch) => c.groups.includes(ch.group))).then((L) => {
+    if (!$('#pcatEps') || state.pcatOpen !== c.key) return;
+    lists.pcatEps = L.slice(0, 12);
+    $('#pcatEps').innerHTML = lists.pcatEps.map((v, i) => `<button class="pep" data-act="video-play" data-list="pcatEps" data-i="${i}"><img src="${esc(v.thumb)}" alt="" loading="lazy"><span><b>${esc(v.title)}</b><small>${esc(v.channel)}</small></span></button>`).join('');
+  }).catch(() => { if ($('#pcatEps')) $('#pcatEps').innerHTML = '<div class="empty">Needs an internet connection.</div>'; });
+}
+function fillPodFilms() {
+  ytLatest(YT_CHANNELS.filter((ch) => ['nature', 'documentary'].includes(ch.group))).then((L) => {
+    if (!$('#podFilms')) return;
+    lists.podFilms = L.slice(0, 14);
+    $('#podFilms').innerHTML = lists.podFilms.map((v, i) => videoTile(v, 'podFilms', i)).join('');
+  }).catch(() => { if ($('#podFilms')) $('#podFilms').innerHTML = '<div class="empty">Needs an internet connection.</div>'; });
+}
 async function renderPodcasts() {
   if (state.podShow) return renderShow(state.podShow);
   const cat = POD_CATS[state.podCat];
@@ -1821,11 +1850,16 @@ async function renderPodcasts() {
     <div class="chips">${POD_CATS.map((c, i) => c.sub ? '' : `<button class="chip ${!state.podQuery && activeChip === i ? 'active' : ''}" data-act="pod-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
     ${inProgress ? continueCard(inProgress) : ''}
     ${!state.podQuery && cat.islamic ? `<div class="sec-head"><h2 class="eyebrow">Categories</h2></div>
-    <div class="pcats">${[['Documentary', 'Explore nature & wildlife', 'pod-documentary', 'Documentaries'], ['History', 'Ancient civilizations & stories', 'pod-history', 'History'], ['Science', 'Cosmos, molecules & innovation', 'pod-science', 'Technology & Science']].map(([t, sub, img, cat]) => `<button class="pcat" data-act="pod-cat-label" data-key="${cat}"><img src="assets/${img}.jpg" alt="" loading="lazy"><span class="pcat-text"><b>${t}</b><small>${sub}</small></span><span class="pcat-go">${ICON.chev}</span></button>`).join('')}</div>
+    <div class="pcats">${PCATS.map((c) => `<button class="pcat pcat-${c.key} ${state.pcatOpen === c.key ? 'on' : ''}" data-act="pcat-open" data-key="${c.key}" aria-expanded="${state.pcatOpen === c.key}"><img src="assets/${c.img}.jpg" alt="" loading="lazy"><span class="pcat-text"><b>${c.title}</b><small>${c.sub}</small></span><span class="pcat-go">${ICON.play}</span></button>`).join('')}</div>
+    <div id="pcatPanel">${state.pcatOpen ? pcatPanel() : ''}</div>
+    <div class="sec-head"><h2 class="eyebrow">Films &amp; documentaries</h2><button class="more" data-act="video-go" data-key="documentary">See all</button></div>
+    <div class="row" id="podFilms">${rowSkeleton(4, 240, 190)}</div>
     <div class="sec-head"><h2 class="eyebrow cat-head">${ORNAMENT} Islamic topics &amp; categories</h2></div><div class="cats cats-wide">${ISLAMIC_CATS.map(catCard).join('')}</div>` : ''}
     ${!state.podQuery && cat.sub ? `<div class="crumb"><button class="chip" data-act="pod-cat" data-i="${cat.parent}">${ICON.back} Islamic</button>
       <div class="crumb-head"><img src="${cat.img}" alt=""><div><div class="show-title">${esc(cat.label)}</div><div class="cat-ar" lang="ar" dir="rtl">${esc(cat.ar)}</div><div class="item-sub">${esc(cat.desc)}</div></div></div></div>` : ''}
     <div id="podList">${skeletonList(6)}</div>`;
+  if ($('#podFilms')) fillPodFilms();
+  if (state.pcatOpen && $('#pcatEps')) fillPcat();
   const scrollBack = state.podScroll; state.podScroll = 0;
   const loadList = async (q) => {
     const box = $('#podList');
@@ -3614,6 +3648,12 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'pod-cat': state.podCat = i; state.podQuery = ''; renderPodcasts(); break;
+    case 'pcat-open': {
+      state.pcatOpen = state.pcatOpen === el.dataset.key ? '' : el.dataset.key;
+      $$('.pcat').forEach((b) => { const on = b.dataset.key === state.pcatOpen; b.classList.toggle('on', on); b.setAttribute('aria-expanded', on); });
+      const box = $('#pcatPanel'); if (box) { box.innerHTML = pcatPanel(); if (state.pcatOpen) { fillPcat(); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }
+      break;
+    }
     case 'pod-cat-label': { const k = POD_CATS.findIndex((c) => c.label === el.dataset.key); if (k >= 0) { state.podCat = k; state.podQuery = ''; renderPodcasts(); main.scrollTop = 0; window.scrollTo(0, 0); } break; }
     case 'pod-sub': {
       state.podCat = POD_CATS.findIndex((c) => c.key === el.dataset.key); state.podQuery = ''; state.podShow = null;

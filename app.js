@@ -114,7 +114,8 @@ GENRES.find((g) => g.key === 'nasheed').terms = ['nasheed', 'islamic nasheed', '
 const MUSIC_CATS = [
   { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds and vocals', img: 'assets/music-nasheeds.jpg', view: 'music' },
   { label: 'Quran Recitation', sub: 'Different reciters and surahs', img: 'assets/music-quran.jpg', view: 'islam/quran' },
-  { label: 'Podcasts', sub: 'Islamic and general podcasts', img: 'assets/music-podcasts.jpg', view: 'podcasts' },
+  { label: 'Podcasts', sub: 'Islamic, news and nature podcasts', img: 'assets/music-podcasts.jpg', view: 'podcasts' },
+  { label: 'Videos', sub: 'Islamic channels, news and nature', img: 'assets/cat-reminders.jpg', view: 'videos' },
 ];
 async function genreSongs(g) {
   if (lists['g-' + g.key]?.length) return lists['g-' + g.key];
@@ -170,10 +171,15 @@ const POD_CATS = [
     keep: (s) => /business|education|economics|career|entrepreneur|management|marketing|investing|self-improvement|language|courses|how to|science/i.test(s.genres.join(' ')) },
   { label: 'Religion', terms: ['religion', 'spirituality', 'faith', 'islam', 'christianity', 'bible', 'sermon', 'theology', 'judaism', 'prayer', 'religious history', 'comparative religion'],
     keep: (s) => RELIGION_GENRE.test(s.genres.join(' ')) || ISLAM_WORDS.test(s.title) },
-  { label: 'Stories', term: 'stories' }, { label: 'Music', term: 'music podcast' },
+  { label: 'News',
+    terms: ['world news', 'news podcast', 'daily news', 'bbc news', 'npr news', 'al jazeera', 'dw news', 'ethiopia news', 'amharic news', 'middle east news', 'africa news'],
+    keep: (s) => /news/i.test(s.genres.join(' ') + ' ' + s.title) },
+  { label: 'Nature & Science', terms: ['nature', 'wildlife', 'bbc earth', 'national geographic', 'nature sounds', 'animals', 'ocean', 'planet earth', 'environment', 'natural history', 'science'],
+    keep: (s) => /nature|natural|science|earth|wildlife|animal|environment|ocean|planet/i.test(s.genres.join(' ') + ' ' + s.title) },
+  { label: 'Stories', term: 'stories' },
 ];
 // Order of the chips: the four main collections first.
-{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'Orthodox & Christian', 'International', 'Business & Education'];
+{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'News', 'Nature & Science', 'Orthodox & Christian', 'International', 'Business & Education'];
   const rank = (c) => (first.includes(c.label) ? first.indexOf(c.label) : 99);
   POD_CATS.sort((x, y) => rank(x) - rank(y)); }
 ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
@@ -196,6 +202,7 @@ const RADIO_CATS = [
   { label: 'International', q: [{}] },
   { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
   { label: 'Arabic', q: [{ language: 'arabic' }] },
+  { label: 'Nature sounds', q: [{ tag: 'nature' }, { tag: 'nature sounds' }, { tag: 'rain' }, { tag: 'relaxation' }] },
 ];
 const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--red)', 'var(--pink)', 'var(--grey)'];
 
@@ -1390,7 +1397,7 @@ function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
-const VIEWS = ['home', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user', 'manager'];
+const VIEWS = ['home', 'videos', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user', 'manager'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -1427,7 +1434,7 @@ function render() {
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
   document.body.classList.remove('lyrics-open');
-  ({ home: renderHome, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser, manager: renderManager })[v]();
+  ({ home: renderHome, videos: renderVideos, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser, manager: renderManager })[v]();
 }
 
 const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
@@ -1453,6 +1460,124 @@ function showRow(s, list, i) {
 }
 const epRow = (t, list, i) => itemRow(t, list, i, { extra: dlButton(t.id, list, i) });
 
+
+/* ----- Videos: latest uploads from chosen YouTube channels (their public RSS feeds), played in YouTube's own player ----- */
+const YT_CHANNELS = [
+  { id: 'UC3vHW2h22WE-pNi5WJtRIjg', name: 'Yaqeen Institute', group: 'islamic' },
+  { id: 'UCNB_OaI4524fASt8h0IL8dw', name: 'Mufti Menk', group: 'islamic' },
+  { id: 'UCtm8rtofLSnaIBi3noB0INg', name: 'Omar Suleiman', group: 'islamic' },
+  { id: 'UCQHRLH8RQIrdGWMhf5heWiA', name: 'OnePath Network', group: 'islamic' },
+  { id: 'UCHGAqdQBKTVON_FUCIYCh3Q', name: 'MercifulServant', group: 'islamic' },
+  { id: 'UCNye-wNBqNL5ZzHSJj3l8Bg', name: 'Al Jazeera English', group: 'news' },
+  { id: 'UC16niRr50-MSBwiO3YDb3RA', name: 'BBC News', group: 'news' },
+  { id: 'UCknLrEdhRCp1aegoMqRaCZg', name: 'DW News', group: 'news' },
+  { id: 'UCwmZiChSryoWQCZMIQezgTg', name: 'BBC Earth', group: 'nature' },
+  { id: 'UCpVm7bg6pXKo1Pr6k5kxG9A', name: 'National Geographic', group: 'nature' },
+];
+const YT_GROUPS = [['islamic', 'Islamic'], ['news', 'News'], ['nature', 'Nature']];
+const ytCache = new Map();
+async function ytFeed(ch) {
+  const hit = ytCache.get(ch.id);
+  if (hit && Date.now() - hit.at < 15 * 60e3) return hit.items;
+  const r = await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?channel_id=' + ch.id));
+  if (!r.ok) throw new Error('feed');
+  const d = new DOMParser().parseFromString(await r.text(), 'text/xml');
+  const items = [...d.getElementsByTagName('entry')].map((e) => {
+    const vid = e.getElementsByTagName('yt:videoId')[0]?.textContent || '';
+    const link = e.getElementsByTagName('link')[0]?.getAttribute('href') || '';
+    return { vid, title: e.getElementsByTagName('title')[0]?.textContent || '', date: e.getElementsByTagName('published')[0]?.textContent || '',
+      thumb: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`, channel: ch.name, group: ch.group, short: /\/shorts\//.test(link) };
+  }).filter((v) => v.vid && !v.short);
+  ytCache.set(ch.id, { at: Date.now(), items });
+  return items;
+}
+async function ytLatest(channels) {
+  const runs = await Promise.allSettled(channels.map(ytFeed));
+  if (runs.every((x) => x.status === 'rejected')) throw new Error('offline');
+  return runs.flatMap((x) => x.value || []).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+const vidAgo = (iso) => { const m = (Date.now() - Date.parse(iso)) / 60e3; return m < 60 ? Math.max(1, Math.round(m)) + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+const videoTile = (v, list, i) => `<button class="vtile" data-act="video-play" data-list="${list}" data-i="${i}">
+  <span class="vthumb"><img src="${esc(v.thumb)}" alt="" loading="lazy"><span class="vplay">${ICON.play}</span></span>
+  <span class="vtitle">${esc(v.title)}</span><span class="vsub">${esc(v.channel)} · ${vidAgo(v.date)}</span></button>`;
+function playVideo(v) {
+  if (!v) return;
+  if (!P.paused()) P.pause();
+  openSheet(v.title, `<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.vid)}?autoplay=1&rel=0&modestbranding=1&playsinline=1" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+    <p class="item-sub" style="margin:10px 0">${esc(v.channel)} · ${vidAgo(v.date)}</p>
+    <a class="btn" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.vid)}" target="_blank" rel="noopener">Open in YouTube</a>`);
+}
+async function renderVideos() {
+  const grp = state.videoGroup || 'islamic';
+  const chans = YT_CHANNELS.filter((c) => c.group === grp);
+  const one = state.videoChannel && chans.find((c) => c.id === state.videoChannel);
+  main.innerHTML = `
+    <div class="header"><h1 class="h-wide">Videos</h1></div>
+    <div class="chips">${YT_GROUPS.map(([k, l]) => `<button class="chip ${grp === k ? 'active' : ''}" data-act="video-group" data-key="${k}">${l}</button>`).join('')}</div>
+    <div class="chips">${[`<button class="chip ${one ? '' : 'active'}" data-act="video-channel" data-key="">All channels</button>`, ...chans.map((c) => `<button class="chip ${one?.id === c.id ? 'active' : ''}" data-act="video-channel" data-key="${c.id}">${esc(c.name)}</button>`)].join('')}</div>
+    <div class="vgrid" id="vgrid">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:16/12;border-radius:14px"></div>').join('')}</div>
+    <p class="item-sub" style="margin-top:18px">Videos play in YouTube’s own player.</p>`;
+  try {
+    const L = (await ytLatest(one ? [one] : chans)).slice(0, 40);
+    if (state.view !== 'videos' || !$('#vgrid')) return;
+    lists.videos = L;
+    $('#vgrid').innerHTML = L.length ? L.map((v, i) => videoTile(v, 'videos', i)).join('') : '<div class="empty">No videos right now.</div>';
+  } catch { if ($('#vgrid')) $('#vgrid').outerHTML = '<div class="empty">Videos need an internet connection.</div>'; }
+}
+
+/* ----- Weather (Open-Meteo, free, no account). Location stays on this device. ----- */
+const WX = { 0: ['Clear', '☀'], 1: ['Mostly clear', '🌤'], 2: ['Partly cloudy', '⛅'], 3: ['Cloudy', '☁'], 45: ['Fog', '🌫'], 48: ['Fog', '🌫'], 51: ['Drizzle', '🌦'], 53: ['Drizzle', '🌦'], 55: ['Drizzle', '🌦'],
+  61: ['Rain', '🌧'], 63: ['Rain', '🌧'], 65: ['Heavy rain', '🌧'], 66: ['Freezing rain', '🌧'], 67: ['Freezing rain', '🌧'], 71: ['Snow', '🌨'], 73: ['Snow', '🌨'], 75: ['Heavy snow', '❄'], 77: ['Snow', '🌨'],
+  80: ['Showers', '🌦'], 81: ['Showers', '🌦'], 82: ['Heavy showers', '⛈'], 85: ['Snow showers', '🌨'], 86: ['Snow showers', '🌨'], 95: ['Thunderstorm', '⛈'], 96: ['Thunderstorm', '⛈'], 99: ['Thunderstorm', '⛈'] };
+const wxUnit = () => load('wxUnit', /^en-US/.test(navigator.language) ? 'f' : 'c');
+async function weatherData(place) {
+  const u = wxUnit();
+  const q = new URLSearchParams({ latitude: place.lat, longitude: place.lon, current: 'temperature_2m,weather_code,wind_speed_10m,is_day', daily: 'weather_code,temperature_2m_max,temperature_2m_min',
+    timezone: 'auto', forecast_days: 5, temperature_unit: u === 'f' ? 'fahrenheit' : 'celsius', wind_speed_unit: u === 'f' ? 'mph' : 'kmh' });
+  return getJSON('https://api.open-meteo.com/v1/forecast?' + q);
+}
+function weatherCard() {
+  const place = load('wxPlace', null);
+  if (!place) return `<div class="wx wx-empty" id="wxBox"><div><b>Weather</b><div class="item-sub">See today’s weather and the next days.</div></div>
+    <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-solid" data-act="wx-locate">Use my location</button><button class="btn" data-act="wx-city">Choose city</button></span></div>`;
+  return `<div class="wx" id="wxBox" data-act="wx-more"><div class="skeleton" style="height:70px;border-radius:14px;flex:1"></div></div>`;
+}
+async function fillWeather() {
+  const box = $('#wxBox'); const place = load('wxPlace', null);
+  if (!box || !place) return;
+  try {
+    const d = await weatherData(place);
+    if (!$('#wxBox')) return;
+    const c = d.current, [label, icon] = WX[c.weather_code] || ['', '🌡'], u = wxUnit() === 'f' ? '°F' : '°C';
+    const days = d.daily.time.map((t, i) => `<span class="wx-day"><small>${i ? new Date(t + 'T12:00').toLocaleDateString(undefined, { weekday: 'short' }) : 'Today'}</small><i>${(WX[d.daily.weather_code[i]] || ['', '·'])[1]}</i><b>${Math.round(d.daily.temperature_2m_max[i])}°</b><small>${Math.round(d.daily.temperature_2m_min[i])}°</small></span>`).join('');
+    $('#wxBox').innerHTML = `<div class="wx-now"><span class="wx-icon">${c.is_day || c.weather_code > 3 ? icon : '🌙'}</span><div><div class="wx-temp">${Math.round(c.temperature_2m)}${u}</div>
+      <div class="item-sub">${esc(label)} · ${esc(place.name)}</div></div><button class="icon-btn" data-act="wx-menu" aria-label="Weather options">${ICON.more}</button></div><div class="wx-days">${days}</div>`;
+  } catch { if ($('#wxBox')) $('#wxBox').innerHTML = `<div class="item-sub">Weather needs an internet connection.</div>`; }
+}
+function wxCitySheet() {
+  openSheet('Choose city', `<label class="search">${ICON.search}<input id="wxQ" type="search" placeholder="City, e.g. Addis Ababa" aria-label="City"></label><div id="wxRes"></div>`);
+  const run = debounce(async (q) => {
+    const box = $('#wxRes'); if (!box) return;
+    if (q.trim().length < 2) { box.innerHTML = ''; return; }
+    try {
+      const d = await getJSON('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: 8, language: 'en' }));
+      lists.wxCities = d.results || [];
+      box.innerHTML = lists.wxCities.length ? `<div class="list">${lists.wxCities.map((r, i) => `<button class="item" data-act="wx-pick" data-i="${i}"><span class="item-text"><span class="item-title" style="display:block">${esc(r.name)}</span><span class="item-sub" style="display:block">${esc([r.admin1, r.country].filter(Boolean).join(', '))}</span></span></button>`).join('')}</div>` : '<div class="empty">No city found.</div>';
+    } catch { box.innerHTML = '<div class="empty">Needs an internet connection.</div>'; }
+  }, 300);
+  $('#wxQ').addEventListener('input', (e) => run(e.target.value)); setTimeout(() => $('#wxQ')?.focus(), 50);
+}
+function wxLocate() {
+  if (!navigator.geolocation) { wxCitySheet(); return; }
+  toast('Finding your location…');
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const lat = +pos.coords.latitude.toFixed(2), lon = +pos.coords.longitude.toFixed(2);
+    let name = 'Your location';
+    try { const g = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`); name = g.city || g.locality || name; } catch {}
+    save('wxPlace', { lat, lon, name }); if (state.view === 'home') renderHome();
+  }, () => { toast('Location is off. Choose a city instead.'); wxCitySheet(); }, { timeout: 10000, maximumAge: 3600e3 });
+}
+
 /* ----- Home ----- */
 async function renderHome() {
   const hour = new Date().getHours();
@@ -1462,6 +1587,7 @@ async function renderHome() {
       <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="search" aria-label="Search">${ICON.search}</button>
       <button class="round avatar-btn" data-act="goto" data-view="account" aria-label="${state.me ? 'Your profile' : 'Sign in'}">${state.me ? avatar(state.me, 'sm') : ICON.user}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>
+    ${weatherCard()}
     ${state.history.length ? `${section('Recently played', 'library')}<div class="row">${(lists.history = state.history).slice(0, 12).map((t, i) => histTile(t, i)).join('')}</div>` : ''}
     ${inProgress ? continueCard(inProgress) : ''}
     <div id="newEps"></div>
@@ -1469,11 +1595,19 @@ async function renderHome() {
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
     ${section('Categories')}
     <div class="mcats">${MUSIC_CATS.map(musicCat).join('')}</div>
+    ${section('Watch · Islamic', 'videos')}
+    <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>
     ${section('Nasheeds', 'music')}
     <div class="row" id="homeNasheeds">${rowSkeleton()}</div>
     ${section('Live radio', 'radio')}
     <div class="row" id="homeRadio">${rowSkeleton(5, 132, 170)}</div>`;
   renderNewEpisodes();
+  fillWeather();
+  ytLatest(YT_CHANNELS.filter((c) => c.group === 'islamic')).then((L) => {
+    if (state.view !== 'home' || !$('#homeVideos')) return;
+    lists.homeVideos = L.slice(0, 12);
+    $('#homeVideos').innerHTML = lists.homeVideos.map((v, i) => videoTile(v, 'homeVideos', i)).join('');
+  }).catch(() => { if ($('#homeVideos')) $('#homeVideos').innerHTML = '<div class="empty">Videos need an internet connection.</div>'; });
 
   radioMany(RADIO_CATS[0].q).then((st) => {
     if (state.view !== 'home') return;
@@ -1607,7 +1741,8 @@ async function renderPodcasts() {
   const inProgress = Object.entries(state.progress).sort((a, b) => b[1].at - a[1].at)[0];
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Podcasts</h1>
-      <button class="round ${state.rssOpen ? 'on' : ''}" data-act="rss-toggle" aria-label="Add a podcast by RSS link" aria-expanded="${state.rssOpen}">${ICON.rss}</button></div>
+      <span style="display:flex;gap:8px"><button class="btn" data-act="goto" data-view="videos">▶ Videos</button>
+      <button class="round ${state.rssOpen ? 'on' : ''}" data-act="rss-toggle" aria-label="Add a podcast by RSS link" aria-expanded="${state.rssOpen}">${ICON.rss}</button></span></div>
     <div class="panel rss-panel" id="rssPanel" ${state.rssOpen ? '' : 'hidden'}>
       <label class="field-label" for="rssUrl">Add a podcast by its RSS link</label>
       <div style="display:flex;gap:8px"><input id="rssUrl" class="field" style="margin:0;font-family:inherit;font-size:14px" type="url" placeholder="https://example.com/feed.xml" inputmode="url">
@@ -3600,6 +3735,15 @@ document.addEventListener('click', (e) => {
       toast('Playlist deleted'); history.back(); break;
     }
     case 'genre-open': state.genreOpen = el.dataset.key; if (state.view === 'music' && location.hash === '#music/genre') renderGenre(); else location.hash = 'music/genre'; break;
+    case 'video-play': playVideo(list?.[i]); break;
+    case 'video-group': state.videoGroup = el.dataset.key; state.videoChannel = ''; renderVideos(); break;
+    case 'video-channel': state.videoChannel = el.dataset.key; renderVideos(); break;
+    case 'wx-locate': wxLocate(); break;
+    case 'wx-city': wxCitySheet(); break;
+    case 'wx-pick': { const r = lists.wxCities?.[i]; if (r) { save('wxPlace', { lat: +r.latitude.toFixed(2), lon: +r.longitude.toFixed(2), name: r.name }); closeSheet(); if (state.view === 'home') renderHome(); } break; }
+    case 'wx-menu': openSheet('Weather', `<div class="sheet-opts"><button class="sheet-opt" data-act="wx-locate">${ICON.user}<span>Use my location</span></button><button class="sheet-opt" data-act="wx-city">${ICON.search}<span>Choose another city</span></button><button class="sheet-opt" data-act="wx-unit">${ICON.sparkle}<span>Show in ${wxUnit() === 'f' ? '°C' : '°F'}</span></button><button class="sheet-opt" data-act="wx-hide">${ICON.trash}<span>Remove weather</span></button></div>`); break;
+    case 'wx-unit': save('wxUnit', wxUnit() === 'f' ? 'c' : 'f'); closeSheet(); if (state.view === 'home') renderHome(); break;
+    case 'wx-hide': save('wxPlace', null); closeSheet(); if (state.view === 'home') renderHome(); break;
     case 'nasheed-shuffle': { const L = lists['g-nasheeds'] || []; if (L.length) setQueue(seededShuffle(L, String(Date.now())), 0); break; }
     case 'genre-shuffle': { const L = lists['g-' + state.genreOpen]; if (L?.length) setQueue(seededShuffle(L, String(Date.now())), 0); break; }
     case 'kahf': playKahf(); break;

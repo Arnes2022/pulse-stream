@@ -901,7 +901,17 @@ async function loadSavedFiles() {
    2. fall back to the file name ("01 - Artist - Title.mp3")
    3. sort it: music, lectures & podcasts, or Quran
    4. for music, fill a missing album or cover from Apple's catalogue */
-const SCAN_V = 2;
+const SCAN_V = 3;
+// Files named only by number (001.mp3 … 114.mp3) are usually one surah each: give them the surah's name.
+const SURAHS = 'Al-Fatiha|الفاتحة;Al-Baqarah|البقرة;Aal-Imran|آل عمران;An-Nisa|النساء;Al-Maidah|المائدة;Al-Anam|الأنعام;Al-Araf|الأعراف;Al-Anfal|الأنفال;At-Tawbah|التوبة;Yunus|يونس;Hud|هود;Yusuf|يوسف;Ar-Rad|الرعد;Ibrahim|إبراهيم;Al-Hijr|الحجر;An-Nahl|النحل;Al-Isra|الإسراء;Al-Kahf|الكهف;Maryam|مريم;Ta-Ha|طه;Al-Anbiya|الأنبياء;Al-Hajj|الحج;Al-Muminun|المؤمنون;An-Nur|النور;Al-Furqan|الفرقان;Ash-Shuara|الشعراء;An-Naml|النمل;Al-Qasas|القصص;Al-Ankabut|العنكبوت;Ar-Rum|الروم;Luqman|لقمان;As-Sajdah|السجدة;Al-Ahzab|الأحزاب;Saba|سبأ;Fatir|فاطر;Ya-Sin|يس;As-Saffat|الصافات;Sad|ص;Az-Zumar|الزمر;Ghafir|غافر;Fussilat|فصلت;Ash-Shura|الشورى;Az-Zukhruf|الزخرف;Ad-Dukhan|الدخان;Al-Jathiyah|الجاثية;Al-Ahqaf|الأحقاف;Muhammad|محمد;Al-Fath|الفتح;Al-Hujurat|الحجرات;Qaf|ق;Adh-Dhariyat|الذاريات;At-Tur|الطور;An-Najm|النجم;Al-Qamar|القمر;Ar-Rahman|الرحمن;Al-Waqiah|الواقعة;Al-Hadid|الحديد;Al-Mujadilah|المجادلة;Al-Hashr|الحشر;Al-Mumtahanah|الممتحنة;As-Saff|الصف;Al-Jumuah|الجمعة;Al-Munafiqun|المنافقون;At-Taghabun|التغابن;At-Talaq|الطلاق;At-Tahrim|التحريم;Al-Mulk|الملك;Al-Qalam|القلم;Al-Haqqah|الحاقة;Al-Maarij|المعارج;Nuh|نوح;Al-Jinn|الجن;Al-Muzzammil|المزمل;Al-Muddaththir|المدثر;Al-Qiyamah|القيامة;Al-Insan|الإنسان;Al-Mursalat|المرسلات;An-Naba|النبأ;An-Naziat|النازعات;Abasa|عبس;At-Takwir|التكوير;Al-Infitar|الانفطار;Al-Mutaffifin|المطففين;Al-Inshiqaq|الانشقاق;Al-Buruj|البروج;At-Tariq|الطارق;Al-Ala|الأعلى;Al-Ghashiyah|الغاشية;Al-Fajr|الفجر;Al-Balad|البلد;Ash-Shams|الشمس;Al-Layl|الليل;Ad-Duha|الضحى;Ash-Sharh|الشرح;At-Tin|التين;Al-Alaq|العلق;Al-Qadr|القدر;Al-Bayyinah|البينة;Az-Zalzalah|الزلزلة;Al-Adiyat|العاديات;Al-Qariah|القارعة;At-Takathur|التكاثر;Al-Asr|العصر;Al-Humazah|الهمزة;Al-Fil|الفيل;Quraysh|قريش;Al-Maun|الماعون;Al-Kawthar|الكوثر;Al-Kafirun|الكافرون;An-Nasr|النصر;Al-Masad|المسد;Al-Ikhlas|الإخلاص;Al-Falaq|الفلق;An-Nas|الناس'.split(';').map((x) => x.split('|'));
+// "001", "Surah 2", "sura_002", "002 - " → 2; anything else → 0
+function surahNumber(name) {
+  const n = String(name || '').replace(/\.[^.]+$/, '').replace(/[_.\-]+/g, ' ').trim();
+  const m = n.match(/^(?:surah?|surat|sura|suurah?)?\s*(\d{1,3})$/i);
+  const k = m ? +m[1] : 0;
+  return k >= 1 && k <= 114 ? k : 0;
+}
+const surahTitle = (k) => `${SURAHS[k - 1][0]} · ${SURAHS[k - 1][1]}`;
 let tagLib = null;
 const loadTagLib = () => tagLib || (tagLib = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'assets/vendor/jsmediatags.min.js'; sc.onload = () => res(window.jsmediatags); sc.onerror = rej; document.head.appendChild(sc); }));
 async function readTags(blob) {
@@ -958,8 +968,10 @@ async function recognizeFiles(ids) {
         const fn = fromFileName(rec.fileName || rec.title || '');
         const m = { fileName: rec.fileName || '', title: (tags.title || '').trim() || fn.title || rec.title, artist: (tags.artist || '').trim() || fn.artist || (rec.artist !== 'My files' ? rec.artist : ''),
           album: (tags.album || '').trim(), track: parseInt(String(tags.track || ''), 10) || fn.track || 0, year: String(tags.year || '').slice(0, 4), genre: (tags.genre || '').replace(/^\(\d+\)/, '').trim() };
+        const sn = surahNumber(rec.fileName || '');
+        if (sn && (!m.title || /^\s*\d{1,3}\s*$/.test(m.title) || surahNumber(m.title))) { m.title = surahTitle(sn); m.track = sn; m.surah = sn; }
         const dur = rec.duration || await blobDuration(rec.blob);
-        const cat = rec.catManual ? rec.cat : classify(m, dur);
+        const cat = rec.catManual ? rec.cat : classify(sn && !m.genre ? { ...m, genre: 'surah' } : m, dur);
         if (cat === 'talk' && !m.album) {   // "Patience Series Part 2" → series "Patience Series", number 2
           const sm = m.title.match(/^(.{3,}?)\s*[-:,–]?\s*(?:part|pt\.?|episode|ep\.?|lecture|session|class|dars|day|vol\.?|volume)\s*(\d{1,3})\b/i);
           if (sm) { m.album = sm[1].trim(); m.track = m.track || +sm[2]; }
@@ -971,7 +983,7 @@ async function recognizeFiles(ids) {
           const hit = await lookupSong(m.artist, m.title);
           if (hit) { m.album = m.album || hit.album; m.track = m.track || hit.track || 0; m.year = m.year || hit.year; m.genre = m.genre || hit.genre; if (!coverBlob) coverUrl = hit.art; }
         }
-        const upd = { ...rec, ...(rec.edited ? {} : m), cat, duration: dur, coverBlob, coverUrl, scanned: SCAN_V };
+        const upd = { ...rec, ...(rec.edited ? {} : m), cat, duration: dur, coverBlob, coverUrl, scanned: SCAN_V, updated: Date.now() };
         await DB.put(upd);
         const i = state.files.findIndex((f) => f.id === id);
         if (i >= 0) { const nt = fileTrack(upd); URL.revokeObjectURL(nt.src); state.files[i] = { ...nt, src: state.files[i].src }; }
@@ -2337,7 +2349,7 @@ function groupCover(g, kind = '') {
 }
 function myFilesBlock() {
   const counts = { albums: state.files.filter((f) => f.cat === 'music').length, talks: state.files.filter((f) => f.cat === 'talk').length, quran: state.files.filter((f) => f.cat === 'quran').length };
-  const tabs = [['albums', 'Albums', counts.albums], ['artists', 'Artists', counts.albums], ['songs', 'Songs', counts.albums], ['talks', 'Lectures & podcasts', counts.talks], ['quran', 'Quran', counts.quran]].filter((x) => x[2] || x[0] === 'albums');
+  const tabs = [['albums', 'Albums', counts.albums], ['artists', 'Artists', counts.albums], ['songs', 'Songs', counts.albums], ['talks', 'Lectures & podcasts', counts.talks], ['quran', 'Quran', counts.quran]].filter((x) => x[2] || (x[0] === 'albums' && !counts.talks && !counts.quran));
   if (!tabs.some((x) => x[0] === state.fileTab)) state.fileTab = counts.albums ? 'albums' : counts.talks ? 'talks' : counts.quran ? 'quran' : 'albums';
   const t = state.fileTab;
   let body = '';
@@ -2391,8 +2403,43 @@ function renderFileGroup() {
   const series = talk ? new Set(g.items.map((f) => f.album).filter(Boolean)).size : 0;
   main.innerHTML = mediaHero(g, fg.tab, label,
       `${fg.tab === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${talk ? 'talk' : fg.tab === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}${series > 1 ? ' · ' + series + ' series' : ''}${total >= 60 ? ' · ' + (total >= 3600 ? Math.floor(total / 3600) + ' h ' : '') + Math.round((total % 3600) / 60) + ' min' : ''}`,
-      'fg-back', `<button class="mh-play" data-act="fg-play">${ICON.play} Play</button><button class="mh-ghost" data-act="fg-shuffle">${ICON.shuffle} Shuffle</button>`)
+      'fg-back', `<button class="mh-play" data-act="fg-play">${ICON.play} Play</button><button class="mh-ghost" data-act="fg-shuffle">${ICON.shuffle} Shuffle</button><button class="mh-ghost" data-act="fg-editall">${ICON.edit || ICON.more} Edit all</button>`)
     + `<div class="mhero-list">${rows}</div>`;
+}
+// Change the speaker, series or section of every file in this group at once. Empty boxes leave things as they are.
+function editAllFiles(items, tab) {
+  const one = (k) => { const v = new Set(items.map((f) => f[k] || '')); return v.size === 1 ? [...v][0] : ''; };
+  const who = tab === 'albums' || tab === 'artists' ? 'Artist' : tab === 'quran' ? 'Reciter' : 'Speaker';
+  openSheet(`Edit all ${items.length}`, `<form id="allForm">
+    <p class="muted" style="margin:0 0 10px">Changes every file here. Leave a box empty to keep what each file has.</p>
+    <label class="field-label">${who}<input class="field" name="artist" value="${esc(one('artist'))}" maxlength="120" placeholder="Keep as it is"></label>
+    <label class="field-label">${tab === 'albums' || tab === 'artists' ? 'Album' : 'Series'}<input class="field" name="album" value="${esc(one('album'))}" maxlength="160" placeholder="Keep as it is"></label>
+    <label class="field-label">Put them in<select class="field" name="cat"><option value="">Keep as it is</option><option value="music">Music</option><option value="talk">Lectures & podcasts</option><option value="quran">Quran</option></select></label>
+    <label class="check-row"><input type="checkbox" name="surah" checked> Name numbered files after their surah (001 → Al-Fatiha)</label>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-solid" type="submit">Save all</button></div></form>`);
+  $('#allForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = new FormData(e.target);
+    const artist = String(d.get('artist') || '').trim(), album = String(d.get('album') || '').trim(), cat = d.get('cat'), sur = !!d.get('surah');
+    let n = 0;
+    for (const f of items) {
+      const rec = await DB.get(f.id).catch(() => null); if (!rec) continue;
+      const upd = { ...rec, edited: true, scanned: Math.max(rec.scanned || 0, SCAN_V), updated: Date.now() };
+      if (artist) upd.artist = artist;
+      if (album) upd.album = album;
+      if (cat) { upd.cat = cat; upd.catManual = true; }
+      const sn = sur ? surahNumber(rec.fileName || '') : 0;
+      if (sn && (/^\s*\d{1,3}\s*$/.test(rec.title || '') || surahNumber(rec.title))) { upd.title = surahTitle(sn); upd.track = sn; }
+      await DB.put(upd); n++;
+      const i = state.files.findIndex((x) => x.id === f.id); if (i >= 0) state.files[i] = { ...fileTrack(upd), src: state.files[i].src };
+    }
+    closeSheet(); toast(`Saved ${n} file${n === 1 ? '' : 's'}`); gdriveSoon();
+    // Reopen the group these files are in now (its name or section may have changed).
+    const tabNow = cat ? (cat === 'talk' ? 'talks' : cat === 'quran' ? 'quran' : (tab === 'artists' ? 'artists' : 'albums')) : tab;
+    const g2 = fileGroups(tabNow).find((g) => g.items.some((x) => x.id === items[0].id));
+    state.fileTab = tabNow; state.fileGroup = g2 ? { tab: tabNow, key: g2.key } : null;
+    renderLibrary();
+  });
 }
 const fileMenuBtn = (i) => `<button class="icon-btn" data-act="file-menu" data-i="${i}" aria-label="More">${ICON.more}</button>`;
 function fileMenu(f) {
@@ -3340,6 +3387,7 @@ document.addEventListener('click', (e) => {
     case 'dlg-open': { const g = lists.dlGroups?.[i]; if (g) { state.dlGroup = g.key; renderLibrary(); } break; }
     case 'dlg-back': state.dlGroup = null; renderLibrary(); break;
     case 'fg-play': case 'fg-shuffle': { const xs = lists.fgItems || []; if (xs.length) { state.context = 'On this phone'; setQueue(act === 'fg-shuffle' ? seededShuffle(xs, String(Date.now())) : xs, 0); } break; }
+    case 'fg-editall': { const xs = lists.fgItems || []; if (xs.length) editAllFiles(xs, state.fileGroup?.tab); break; }
     case 'file-menu': { const f = lists.fgItems?.[i]; if (f) fileMenu(f); break; }
     case 'file-rescan': { const f = state.pendingFile; closeSheet(); if (f) DB.get(f.id).then((rec) => rec && DB.put({ ...rec, scanned: 0, edited: false, catManual: false })).then(() => recognizeFiles([f.id])); break; }
     case 'genre': {

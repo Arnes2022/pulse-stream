@@ -181,12 +181,14 @@ const POD_CATS = [
     keep: (s) => /nature|natural|science|earth|wildlife|animal|environment|ocean|planet/i.test(s.genres.join(' ') + ' ' + s.title) },
   { label: 'History', terms: ['history', 'islamic history', 'world history', 'history podcast', 'ancient history', 'history of africa', 'ethiopian history', 'ottoman history', 'history of islam'],
     keep: (s) => /history/i.test(s.genres.join(' ') + ' ' + s.title) },
+  { label: 'Technology & Science', terms: ['technology', 'tech news', 'science', 'science podcast', 'artificial intelligence', 'space', 'physics', 'engineering', 'gadgets', 'computers'],
+    keep: (s) => /technolog|science|tech|engineering|space|physics|ai\b/i.test(s.genres.join(' ') + ' ' + s.title) },
   { label: 'Documentaries', terms: ['documentary', 'documentary podcast', 'investigative documentary', 'bbc documentary', 'audio documentary', 'true stories documentary'],
     keep: (s) => /documentar|history|society|news/i.test(s.genres.join(' ') + ' ' + s.title) },
   { label: 'Stories', term: 'stories' },
 ];
 // Order of the chips: the four main collections first.
-{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'News', 'History', 'Documentaries', 'Nature & Science', 'Orthodox & Christian', 'International', 'Business & Education'];
+{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'News', 'History', 'Documentaries', 'Technology & Science', 'Nature & Science', 'Orthodox & Christian', 'International', 'Business & Education'];
   const rank = (c) => (first.includes(c.label) ? first.indexOf(c.label) : 99);
   POD_CATS.sort((x, y) => rank(x) - rank(y)); }
 ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
@@ -1411,7 +1413,7 @@ function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
-const VIEWS = ['home', 'videos', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user', 'manager'];
+const VIEWS = ['home', 'videos', 'links', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user', 'manager'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -1449,7 +1451,7 @@ function render() {
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
   document.body.classList.remove('lyrics-open');
-  ({ home: renderHome, videos: renderVideos, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser, manager: renderManager })[v]();
+  ({ home: renderHome, videos: renderVideos, links: renderLinks, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser, manager: renderManager })[v]();
 }
 
 const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
@@ -1495,11 +1497,17 @@ const YT_CHANNELS = [
   { id: 'UCknLrEdhRCp1aegoMqRaCZg', name: 'DW News', group: 'news' },
   { id: 'UCwmZiChSryoWQCZMIQezgTg', name: 'BBC Earth', group: 'nature' },
   { id: 'UCMmaBzfCCwZ2KqaBJjkj0fw', name: 'Kings and Generals', group: 'history' },
+  { id: 'UCsXVk37bltHxD1rDPwtNM8Q', name: 'Kurzgesagt', group: 'science' },
+  { id: 'UCHnyfMqiRRG1u-2MsSQLbXA', name: 'Veritasium', group: 'science' },
+  { id: 'UCLA_DiR1FfKNvjuUpBHmylQ', name: 'NASA', group: 'science' },
+  { id: 'UCZYTClx2T1of7BRZ86-8fow', name: 'SciShow', group: 'science' },
+  { id: 'UCsooa4yRKGN_zEE8iknghZA', name: 'TED-Ed', group: 'science' },
+  { id: 'UCBJycsmduvYEL83R_U4JriQ', name: 'Marques Brownlee', group: 'science' },
   { id: 'UCW39zufHfsuGgpLviKh297Q', name: 'DW Documentary', group: 'documentary' },
   { id: 'UCijcd0GR0fkxCAZwkiuWqtQ', name: 'Free Documentary', group: 'documentary' },
   { id: 'UCpVm7bg6pXKo1Pr6k5kxG9A', name: 'National Geographic', group: 'nature' },
 ];
-const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['history', 'History'], ['documentary', 'Documentary'], ['news', 'News'], ['nature', 'Nature']];
+const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['history', 'History'], ['documentary', 'Documentary'], ['science', 'Science & Tech'], ['news', 'News'], ['nature', 'Nature']];
 const ytCache = new Map();
 async function ytFeed(ch) {
   const hit = ytCache.get(ch.id);
@@ -1604,6 +1612,46 @@ function wxLocate() {
   }, () => { toast('Location is off. Choose a city instead.'); wxCitySheet(); }, { timeout: 10000, maximumAge: 3600e3 });
 }
 
+
+/* ----- Useful sites ----- */
+const SITES = [
+  ['Quran & Islam', [
+    ['Quran.com', 'quran.com', 'Read and listen to the Quran with translations'],
+    ['Sunnah.com', 'sunnah.com', 'Hadith collections, searchable'],
+    ['IslamQA', 'islamqa.info', 'Questions and answers on Islam'],
+    ['Yaqeen Institute', 'yaqeeninstitute.org', 'Research, videos and articles'],
+    ['Muslim Central', 'muslimcentral.com', 'Free Islamic audio lectures'],
+    ['IslamicFinder', 'islamicfinder.org', 'Prayer times, qibla and Hijri calendar'],
+  ]],
+  ['Daily Noor', [
+    ['Daily Noor', 'dailynoor.org', 'Today’s Noor, adhkar and more'],
+    ['Noor Academy', 'academy.dailynoor.org', 'Learn Arabic and the Quran'],
+  ]],
+  ['Learning & science', [
+    ['Khan Academy', 'khanacademy.org', 'Free courses in maths, science and more'],
+    ['Wikipedia', 'wikipedia.org', 'The free encyclopedia'],
+    ['NASA', 'nasa.gov', 'Space, Earth and science news'],
+    ['TED', 'ted.com', 'Talks on ideas and science'],
+  ]],
+  ['News', [
+    ['Al Jazeera', 'aljazeera.com', 'World news'],
+    ['BBC News', 'bbc.com/news', 'World news'],
+    ['BBC Amharic', 'bbc.com/amharic', 'ዜና በአማርኛ'],
+    ['BBC Afaan Oromoo', 'bbc.com/afaanoromoo', 'Oduu Afaan Oromootiin'],
+  ]],
+  ['Everyday tools', [
+    ['Google Translate', 'translate.google.com', 'Translate Amharic, Oromo, Arabic and more'],
+    ['Google Maps', 'maps.google.com', 'Maps and directions'],
+    ['Weather.gov', 'weather.gov', 'US weather forecasts and alerts'],
+  ]],
+];
+function renderLinks() {
+  const tile = ([name, host, sub]) => `<a class="site" href="https://${host}" target="_blank" rel="noopener"><span class="site-ic" style="${smokeStyle(name)}">${esc(monogram(name))}</span><span class="site-text"><b>${esc(name)}</b><small>${esc(sub)}</small><i>${esc(host)}</i></span>${ICON.chev}</a>`;
+  main.innerHTML = `<div class="header"><h1 class="h-wide">Useful sites</h1></div>
+    ${SITES.map(([group, list]) => `${section(esc(group))}<div class="sites">${list.map(tile).join('')}</div>`).join('')}
+    <p class="item-sub" style="margin-top:18px">Sites open in your browser.</p>`;
+}
+
 /* ----- Home ----- */
 async function renderHome() {
   const hour = new Date().getHours();
@@ -1621,11 +1669,11 @@ async function renderHome() {
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
     <div class="sec-head"><h2 class="eyebrow cat-head">Explore categories ${ORNAMENT}</h2></div>
     <div class="mcats mcats-wide">${MUSIC_CATS.map(musicCat).join('')}</div>
-    <div class="explore-more">${[['History', 'video-go', 'history'], ['Documentaries', 'video-go', 'documentary'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Live radio', 'goto', 'radio']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
+    <div class="explore-more">${[['History', 'video-go', 'history'], ['Documentaries', 'video-go', 'documentary'], ['Science & Tech', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Live radio', 'goto', 'radio'], ['Useful sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
     ${section('Watch · Islamic', 'videos')}
     <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>
     ${section('Nasheeds', 'music')}
-    <div class="row" id="homeNasheeds">${rowSkeleton()}</div>
+    <div class="row" id="homeNasheeds">${rowSkeleton(4, 240, 190)}</div>
     ${section('Live radio', 'radio')}
     <div class="row" id="homeRadio">${rowSkeleton(5, 132, 170)}</div>`;
   renderNewEpisodes();
@@ -1643,10 +1691,10 @@ async function renderHome() {
       <span class="st-art">${stationLogo(s)}<span class="live-tag">LIVE</span></span><span class="tile-body"><span class="tile-title" style="display:block">${esc(s.title)}</span><span class="tile-sub" style="display:block">${esc(s.country || '')}</span></span></button>`).join('');
   }).catch(() => { if ($('#homeRadio')) $('#homeRadio').innerHTML = '<div class="empty">Live radio needs an internet connection.</div>'; });
 
-  const g = GENRES.find((x) => x.key === 'nasheeds');
-  genreSongs(g).then((L) => {
+  ytLatest(YT_CHANNELS.filter((c) => c.group === 'nasheeds')).then((L) => {
     if (state.view !== 'home' || !$('#homeNasheeds')) return;
-    $('#homeNasheeds').innerHTML = L.length ? L.slice(0, 20).map((t, i) => songTile(t, 'g-nasheeds', i)).join('') : '<div class="empty">No nasheeds found right now.</div>';
+    lists.homeNasheeds = L.slice(0, 12);
+    $('#homeNasheeds').innerHTML = lists.homeNasheeds.length ? lists.homeNasheeds.map((v, i) => videoTile(v, 'homeNasheeds', i)).join('') : '<div class="empty">No nasheeds right now.</div>';
   }).catch(() => { if ($('#homeNasheeds')) $('#homeNasheeds').outerHTML = errorBox('Nasheeds need an internet connection.'); });
 }
 function mixCard(mix) {
@@ -1710,44 +1758,19 @@ async function searchNasheeds(q, limit = 30) {
 }
 async function renderMusic() {
   if (state.genreOpen) return renderGenre();
-  const g = GENRES.find((x) => x.key === 'nasheeds');
-  const likedN = state.liked.filter((t) => t.kind !== 'episode');
+  const chans = YT_CHANNELS.filter((c) => c.group === 'nasheeds');
+  const one = state.nasheedChannel && chans.find((c) => c.id === state.nasheedChannel);
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Nasheeds</h1></div>
-    <label class="search">${ICON.search}<input id="libSearch" type="search" placeholder="Search nasheeds or singers" value="${esc(state.libQuery)}" aria-label="Search nasheeds"></label>
-    <div id="results"></div>
-    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Beautiful nasheeds and vocals</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-gold" data-act="play" data-list="g-nasheeds" data-i="0">${ICON.play} Play</button>
-      <button class="btn" data-act="nasheed-shuffle">${ICON.shuffle} Shuffle</button></div></div></div>
-    ${section('Nasheed videos')}
-    <div class="row" id="nasheedVideos">${rowSkeleton(4, 240, 190)}</div>
-    ${likedN.length ? `${section('Your liked', 'favorites')}<div class="list">${(lists.liked = likedN).slice(0, 5).map((t, i) => itemRow(t, 'liked', i)).join('')}</div>` : ''}
-    ${section('All nasheeds')}
-    <div id="gList">${skeletonList(8)}</div>`;
-  ytLatest(YT_CHANNELS.filter((c) => c.group === 'nasheeds')).then((V) => {
-    if (state.view !== 'music' || !$('#nasheedVideos')) return;
-    lists.nVideos = V.slice(0, 15);
-    $('#nasheedVideos').innerHTML = lists.nVideos.map((v, i) => videoTile(v, 'nVideos', i)).join('');
-  }).catch(() => { if ($('#nasheedVideos')) $('#nasheedVideos').innerHTML = '<div class="empty">Videos need an internet connection.</div>'; });
-  genreSongs(g).then((L) => {
-    if (!$('#gList') || state.view !== 'music') return;
-    $('#gList').innerHTML = L.length ? `<div class="list">${L.map((t, i) => itemRow(t, 'g-nasheeds', i)).join('')}</div>` : '<div class="empty">Nothing found.</div>';
-  }).catch(() => { if ($('#gList')) $('#gList').innerHTML = errorBox('Nasheeds need an internet connection.'); });
-  const run = debounce(async (q) => {
-    state.libQuery = q;
-    const box = $('#results');
-    if (!box) return;
-    if (!q.trim()) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h2 class="eyebrow">Results</h2>${skeletonList(4)}`;
-    try {
-      const res = await searchNasheeds(q);
-      if (state.libQuery !== q || !$('#results')) return;
-      lists.search = res;
-      box.innerHTML = `<h2 class="eyebrow">Results</h2>` + (res.length ? `<div class="list">${res.map((t, i) => itemRow(t, 'search', i)).join('')}</div>` : '<div class="empty">No nasheeds found. Try another spelling.</div>');
-    } catch { box.innerHTML = errorBox('Search needs an internet connection.'); }
-  }, 350);
-  $('#libSearch').addEventListener('input', (e) => run(e.target.value));
-  if (state.libQuery) run(state.libQuery);
+    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Full nasheeds from Maher Zain, Sami Yusuf, Awakening and more</div></div></div>
+    <div class="chips">${[`<button class="chip ${one ? '' : 'active'}" data-act="nasheed-channel" data-key="">All</button>`, ...chans.map((c) => `<button class="chip ${one?.id === c.id ? 'active' : ''}" data-act="nasheed-channel" data-key="${c.id}">${esc(c.name)}</button>`)].join('')}</div>
+    <div class="vgrid" id="vgrid">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:16/12;border-radius:14px"></div>').join('')}</div>`;
+  try {
+    const L = await ytLatest(one ? [one] : chans);
+    if (state.view !== 'music' || !$('#vgrid')) return;
+    lists.nVideos = L;
+    $('#vgrid').innerHTML = L.length ? L.map((v, i) => videoTile(v, 'nVideos', i)).join('') : '<div class="empty">No nasheeds right now.</div>';
+  } catch { if ($('#vgrid')) $('#vgrid').outerHTML = '<div class="empty">Nasheeds need an internet connection.</div>'; }
 }
 
 function renderGenre() {
@@ -2218,16 +2241,16 @@ function contextFor(name = '') {
 function renderSearch() {
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Search</h1></div>
-    <label class="search">${ICON.search}<input id="allSearch" type="search" placeholder="Podcasts, nasheeds, recitations, stations" value="${esc(state.searchQuery)}" aria-label="Search everything" autofocus></label>
-    <div class="chips">${['Quran recitation', 'Maher Zain', 'Mufti Menk', 'Tafsir', 'Seerah', 'Sheger FM'].map((x) => `<button class="chip" data-act="search-try">${x}</button>`).join('')}</div>
+    <label class="search">${ICON.search}<input id="allSearch" type="search" placeholder="Podcasts, lectures, stations" value="${esc(state.searchQuery)}" aria-label="Search everything" autofocus></label>
+    <div class="chips">${['Quran recitation', 'Khutbah', 'Mufti Menk', 'Tafsir', 'Seerah', 'Sheger FM'].map((x) => `<button class="chip" data-act="search-try">${x}</button>`).join('')}</div>
     <div id="allResults"></div>`;
   const run = debounce(async (q) => {
     state.searchQuery = q;
     const box = $('#allResults');
     if (!box) return;
-    if (!q.trim()) { box.innerHTML = '<div class="empty">Search podcasts, nasheeds, Quran recitations and live radio at once.</div>'; return; }
+    if (!q.trim()) { box.innerHTML = '<div class="empty">Search podcasts, lectures and live radio at once.</div>'; return; }
     box.innerHTML = `<div class="eyebrow">Searching…</div>${skeletonList(5)}`;
-    const [songs, pods, radio] = await Promise.allSettled([searchNasheeds(q, 12), searchPodcasts(q, 10), radioMany([{ name: q }])]);
+    const [songs, pods, radio] = await Promise.allSettled([Promise.resolve([]), searchPodcasts(q, 10), radioMany([{ name: q }])]);
     if (state.searchQuery !== q || !$('#allResults')) return;
     const S = (songs.value || []).slice(0, 12), Pd = pods.value || [], Rd = (radio.value || []).slice(0, 8);
     lists.sSongs = S; lists.shows = Pd; lists.sRadio = Rd;
@@ -3772,6 +3795,7 @@ document.addEventListener('click', (e) => {
     }
     case 'genre-open': state.genreOpen = el.dataset.key; if (state.view === 'music' && location.hash === '#music/genre') renderGenre(); else location.hash = 'music/genre'; break;
     case 'video-play': playVideo(list?.[i]); break;
+    case 'nasheed-channel': state.nasheedChannel = el.dataset.key; renderMusic(); break;
     case 'video-go': state.videoGroup = el.dataset.key; state.videoChannel = ''; go('videos'); break;
     case 'video-group': state.videoGroup = el.dataset.key; state.videoChannel = ''; renderVideos(); break;
     case 'video-channel': state.videoChannel = el.dataset.key; renderVideos(); break;

@@ -1437,6 +1437,7 @@ function restoreScroll(y) { if (!y) return; requestAnimationFrame(() => { main.s
 function render() {
   const v = VIEWS.includes(state.view) ? state.view : 'home';
   state.view = v;
+  if ($('#sheet')) closeSheet();   // a panel (or a playing video) never stays open over another page
   $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v && !b.dataset.tab && !b.closest('#main')));
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
@@ -1475,18 +1476,26 @@ const YT_CHANNELS = [
   { id: 'UCtm8rtofLSnaIBi3noB0INg', name: 'Omar Suleiman', group: 'islamic' },
   { id: 'UCQHRLH8RQIrdGWMhf5heWiA', name: 'OnePath Network', group: 'islamic' },
   { id: 'UCHGAqdQBKTVON_FUCIYCh3Q', name: 'MercifulServant', group: 'islamic' },
+  { id: 'UCRtiU-lpcBSi-ipFKyfIkug', name: 'Nouman Ali Khan · Bayyinah', group: 'islamic' },
+  { id: 'UCWsdcrre0WbCWML_PnuzoAg', name: 'Assim Al-Hakeem', group: 'islamic' },
+  { id: 'UCeCAQhKbU2ETNWxWxB94HgA', name: 'The Muslim Lantern', group: 'islamic' },
+  { id: 'UC_R_mftD1FUNCKOq20jI_TA', name: 'WhyIslam', group: 'islamic' },
+  { id: 'UCMBXjVFU51CJ047U1Wp3JKQ', name: 'Maher Zain', group: 'nasheeds' },
+  { id: 'UCMBNjDVgy1lc_FyePVg60_Q', name: 'Sami Yusuf', group: 'nasheeds' },
+  { id: 'UCBq5hp6DvwWam2XOXw6lYJA', name: 'Awakening Music', group: 'nasheeds' },
   { id: 'UCNye-wNBqNL5ZzHSJj3l8Bg', name: 'Al Jazeera English', group: 'news' },
   { id: 'UC16niRr50-MSBwiO3YDb3RA', name: 'BBC News', group: 'news' },
   { id: 'UCknLrEdhRCp1aegoMqRaCZg', name: 'DW News', group: 'news' },
   { id: 'UCwmZiChSryoWQCZMIQezgTg', name: 'BBC Earth', group: 'nature' },
   { id: 'UCpVm7bg6pXKo1Pr6k5kxG9A', name: 'National Geographic', group: 'nature' },
 ];
-const YT_GROUPS = [['islamic', 'Islamic'], ['news', 'News'], ['nature', 'Nature']];
+const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['news', 'News'], ['nature', 'Nature']];
 const ytCache = new Map();
 async function ytFeed(ch) {
   const hit = ytCache.get(ch.id);
   if (hit && Date.now() - hit.at < 15 * 60e3) return hit.items;
-  const r = await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?channel_id=' + ch.id));
+  let r = await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?playlist_id=UULF' + ch.id.slice(2))).catch(() => null);
+  if (!r || !r.ok) r = await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?channel_id=' + ch.id));
   if (!r.ok) throw new Error('feed');
   const d = new DOMParser().parseFromString(await r.text(), 'text/xml');
   const items = [...d.getElementsByTagName('entry')].map((e) => {
@@ -1699,9 +1708,16 @@ async function renderMusic() {
     <div class="nasheed-head"><img src="assets/music-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Beautiful nasheeds and vocals</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-gold" data-act="play" data-list="g-nasheeds" data-i="0">${ICON.play} Play</button>
       <button class="btn" data-act="nasheed-shuffle">${ICON.shuffle} Shuffle</button></div></div></div>
+    ${section('Nasheed videos')}
+    <div class="row" id="nasheedVideos">${rowSkeleton(4, 240, 190)}</div>
     ${likedN.length ? `${section('Your liked', 'favorites')}<div class="list">${(lists.liked = likedN).slice(0, 5).map((t, i) => itemRow(t, 'liked', i)).join('')}</div>` : ''}
     ${section('All nasheeds')}
     <div id="gList">${skeletonList(8)}</div>`;
+  ytLatest(YT_CHANNELS.filter((c) => c.group === 'nasheeds')).then((V) => {
+    if (state.view !== 'music' || !$('#nasheedVideos')) return;
+    lists.nVideos = V.slice(0, 15);
+    $('#nasheedVideos').innerHTML = lists.nVideos.map((v, i) => videoTile(v, 'nVideos', i)).join('');
+  }).catch(() => { if ($('#nasheedVideos')) $('#nasheedVideos').innerHTML = '<div class="empty">Videos need an internet connection.</div>'; });
   genreSongs(g).then((L) => {
     if (!$('#gList') || state.view !== 'music') return;
     $('#gList').innerHTML = L.length ? `<div class="list">${L.map((t, i) => itemRow(t, 'g-nasheeds', i)).join('')}</div>` : '<div class="empty">Nothing found.</div>';

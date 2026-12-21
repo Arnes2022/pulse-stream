@@ -946,3 +946,7 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .mcats-wide .mcat-title { margin-top: 8px; }
 .cat-head { display: inline-flex; align-items: center; gap: 10px; }
 .ornament { width: 20px; height: 20px; fill: none; stroke: var(--gold, #D4AF37); stroke-width: 1.2; }
+@media (min-width: 960px) { .mcats-wide { grid-template-columns: repeat(3, minmax(0, 1fr)); } .mcats-wide .mcat img { aspect-ratio: 2 / 1; } .mcats-wide .mcat-title { font-size: 17px; } .mcats-wide .mcat-sub { font-size: 13px; } }
+.cat-head { font-size: 13px; }
+@media (min-width: 960px) { .cat-head { font-size: 15px; } .ornament { width: 24px; height: 24px; } }
+.mcats-wide .mcat img[src*="cat-videos"] { object-position: right center; }

@@ -112,10 +112,12 @@ GENRES.push(
   { key: 'nasheeds', label: 'Islamic Nasheeds', terms: ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'maher zain', 'sami yusuf', 'نشيد'], color: 'var(--green)', hidden: true });
 GENRES.find((g) => g.key === 'nasheed').terms = ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'نشيد'];
 const MUSIC_CATS = [
-  { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds and vocals', img: 'assets/cat-nasheeds.jpg', view: 'music' },
-  { label: 'Quran Recitation', sub: 'Different reciters and surahs', img: 'assets/cat-quranrec.jpg', view: 'islam/quran' },
-  { label: 'Podcasts', sub: 'Islamic, news and nature podcasts', img: 'assets/cat-podcasts.jpg', view: 'podcasts' },
-  { label: 'Videos', sub: 'Islamic channels, news and nature', img: 'assets/cat-videos.jpg', view: 'videos' },
+  { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds & vocals', img: 'assets/cat-nasheeds.jpg', view: 'music' },
+  { label: 'Quran Recitation', sub: 'Different reciters & surahs', img: 'assets/cat-quranrec.jpg', view: 'islam/quran' },
+  { label: 'Duas & Dhikr', sub: 'Daily supplications & remembrance', img: 'assets/cat-dua.jpg', act: 'pod-sub', key: 'dua' },
+  { label: 'Islamic Podcasts', sub: 'Knowledge, news & reflections', img: 'assets/cat-podcasts.jpg', view: 'podcasts' },
+  { label: 'Lectures & Knowledge', sub: 'Scholars, history & wisdom', img: 'assets/cat-lectures.jpg', act: 'pod-sub', key: 'lectures' },
+  { label: 'Videos & Documentaries', sub: 'Islamic channels & nature films', img: 'assets/cat-videos.jpg', view: 'videos' },
 ];
 async function genreSongs(g) {
   if (lists['g-' + g.key]?.length) return lists['g-' + g.key];
@@ -1610,7 +1612,7 @@ async function renderHome() {
     <div id="newEps"></div>
     ${section('Islamic', 'islam')}
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
-    <div class="sec-head"><h2 class="eyebrow cat-head">Categories ${ORNAMENT}</h2></div>
+    <div class="sec-head"><h2 class="eyebrow cat-head">Explore categories ${ORNAMENT}</h2></div>
     <div class="mcats mcats-wide">${MUSIC_CATS.map(musicCat).join('')}</div>
     ${section('Watch · Islamic', 'videos')}
     <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>

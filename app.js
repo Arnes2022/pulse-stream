@@ -2267,6 +2267,7 @@ function renderLibrary() {
 const GDRIVE_CLIENT = '441493187588-0oas290ilsjjgcc5gm1nr1o2ko1ha1i1.apps.googleusercontent.com';
 const GD = { token: '', exp: 0, folder: '', libId: '', busy: false, note: '', client: null };
 const gdOn = () => !!load('gdrive', false);
+{ const t = load('gdTok', null); if (t && t.exp > Date.now() + 60000) { GD.token = t.token; GD.exp = t.exp; } }
 let gisLoad = null;
 const loadGis = () => gisLoad || (gisLoad = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.onload = () => res(window.google); sc.onerror = () => { gisLoad = null; rej(new Error('Couldn’t reach Google. Check your connection.')); }; document.head.appendChild(sc); }));
 async function gdToken(interactive) {
@@ -2274,15 +2275,16 @@ async function gdToken(interactive) {
   if (!interactive) throw new Error('needs-tap');
   const g = await loadGis();
   return new Promise((res, rej) => {
-    GD.client = g.accounts.oauth2.initTokenClient({ client_id: GDRIVE_CLIENT, scope: 'https://www.googleapis.com/auth/drive.file', prompt: gdOn() ? '' : 'consent',
-      callback: (r) => { if (r.error) return rej(new Error(r.error === 'access_denied' ? 'Google Drive wasn’t connected.' : 'Google sign-in didn’t finish.')); GD.token = r.access_token; GD.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; save('gdrive', true); res(GD.token); },
+    GD.client = g.accounts.oauth2.initTokenClient({ client_id: GDRIVE_CLIENT, scope: 'https://www.googleapis.com/auth/drive.file', prompt: gdOn() ? '' : 'consent', hint: load('gdUser', '') || undefined,
+      callback: (r) => { if (r.error) return rej(new Error(r.error === 'access_denied' ? 'Google Drive wasn’t connected.' : 'Google sign-in didn’t finish.')); GD.token = r.access_token; GD.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; save('gdTok', { token: GD.token, exp: GD.exp });
+        if (!load('gdUser', '')) fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { Authorization: 'Bearer ' + GD.token } }).then((x) => x.json()).then((d) => d.user?.emailAddress && save('gdUser', d.user.emailAddress)).catch(() => {}); save('gdrive', true); res(GD.token); },
       error_callback: (e) => rej(new Error(e?.type === 'popup_closed' ? 'Google sign-in was closed.' : 'Google sign-in was blocked. Allow pop-ups for this site.')) });
     GD.client.requestAccessToken();
   });
 }
 async function gfetch(url, opts = {}, raw = false) {
   const r = await fetch(url.startsWith('http') ? url : 'https://www.googleapis.com' + url, { ...opts, headers: { Authorization: 'Bearer ' + GD.token, ...(opts.headers || {}) } });
-  if (r.status === 401) { GD.token = ''; throw new Error('needs-tap'); }
+  if (r.status === 401) { GD.token = ''; save('gdTok', null); throw new Error('needs-tap'); }
   if (!r.ok) throw new Error('Google Drive error ' + r.status);
   return raw ? r : (r.status === 204 ? null : r.json());
 }
@@ -3537,7 +3539,7 @@ document.addEventListener('click', (e) => {
     case 'gd-wifi': save('gdriveWifi', !load('gdriveWifi', true)); closeSheet(); toast(load('gdriveWifi', true) ? 'Uploads wait for Wi-Fi' : 'Uploads use mobile data too'); break;
     case 'gd-off': {
       try { if (GD.token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(GD.token, () => {}); } catch { /* fine */ }
-      GD.token = ''; GD.folder = ''; GD.libId = ''; save('gdrive', false); closeSheet(); toast('Google Drive disconnected on this device'); renderLibrary(); break;
+      GD.token = ''; GD.folder = ''; GD.libId = ''; save('gdrive', false); save('gdTok', null); save('gdUser', ''); closeSheet(); toast('Google Drive disconnected on this device'); renderLibrary(); break;
     }
     case 'dup-clean': {
       const extra = fileDuplicates(); if (!extra.length) break;
@@ -3902,7 +3904,8 @@ if (state.token) api('/me').then((d) => { state.me = d.user; save('me', d.user);
 if (load('gdrive', false)) document.addEventListener('pointerup', function first(e) {
   if (e.target.closest('[data-act^="gd-"]')) return;   // the Drive buttons start their own sync
   document.removeEventListener('pointerup', first, true);
-  if (!GD.token) gdriveSync(true);
+  if (!GD.token && Date.now() - load('gdriveLast', 0) > 6 * 3600e3) gdriveSync(true);
+  else if (GD.token) gdriveSoon();
 }, true);
 // Updates: check for a new version whenever the app comes back to the screen, and switch to it
 // at a quiet moment (not in the middle of something playing).

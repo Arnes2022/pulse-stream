@@ -3307,7 +3307,7 @@ async function mgrExport() {
 
 function refreshSettings() { if (state.view === 'settings') renderSettings(); }
 const APP_VERSION = '1.4.0';
-const CONTACT_EMAIL = 'CONTACT_EMAIL';   // set to the public contact address
+const CONTACT_EMAIL = 'info@dailynoor.org';
 function renderSettings() {
   const label = { off: 'Not connected', connecting: 'Connecting…', ready: 'Token saved · sign in to finish', connected: 'Connected · songs play in full', error: 'Problem: ' + AM.error }[AM.status];
   const color = { connected: 'var(--green)', error: 'var(--red)', connecting: 'var(--grey)', ready: 'var(--orange)', off: 'var(--chip)' }[AM.status];

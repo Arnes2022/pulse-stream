@@ -1,16 +1,71 @@
 {
+  "id": "/index.html",
   "name": "Pulse Stream",
   "short_name": "Pulse Stream",
+  "description": "Music, podcasts, Quran, lectures and live radio, with your own files on every device.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#121315",
   "theme_color": "#121315",
+  "lang": "en",
+  "dir": "auto",
+  "categories": [
+    "music",
+    "entertainment",
+    "education"
+  ],
   "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "assets/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Podcasts",
+      "url": "./#podcasts",
+      "icons": [
+        {
+          "src": "assets/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Live radio",
+      "url": "./#radio",
+      "icons": [
+        {
+          "src": "assets/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "My library",
+      "url": "./#library",
+      "icons": [
+        {
+          "src": "assets/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ],
   "share_target": {

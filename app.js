@@ -3306,37 +3306,52 @@ async function mgrExport() {
 }
 
 function refreshSettings() { if (state.view === 'settings') renderSettings(); }
+const APP_VERSION = '1.4.0';
+const CONTACT_EMAIL = 'CONTACT_EMAIL';   // set to the public contact address
 function renderSettings() {
   const label = { off: 'Not connected', connecting: 'Connecting…', ready: 'Token saved · sign in to finish', connected: 'Connected · songs play in full', error: 'Problem: ' + AM.error }[AM.status];
   const color = { connected: 'var(--green)', error: 'var(--red)', connecting: 'var(--grey)', ready: 'var(--orange)', off: 'var(--chip)' }[AM.status];
   const fixedCount = Object.keys(state.offsets).length;
+  const nFiles = state.files.length, nDl = state.downloads.size;
+  const row = (title, sub, ctl) => `<div class="setting-row"><div style="flex:1;min-width:0"><b>${title}</b>${sub ? `<div class="item-sub">${sub}</div>` : ''}</div>${ctl || ''}</div>`;
+  const sw = (act, on, name) => `<button class="switch ${on ? 'on' : ''}" data-act="${act}" role="switch" aria-checked="${!!on}" aria-label="${name}"><i></i></button>`;
+  const driveOn = gdOn();
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Settings</h1></div>
-    <h2 class="eyebrow">Apple Music · full songs</h2>
-    <div class="panel">
-      <span class="pill" style="background:${color}">${esc(label)}</span>
-      <p class="empty">Without this, online songs are 30-second previews. With it, every song plays in full and the lyrics follow along exactly. Each listener needs an Apple Music subscription. The app owner needs a developer token (see “Full songs” in the README).</p>
-      ${AM.status === 'connected'
-        ? '<button class="btn btn-solid" data-act="am-disconnect">Disconnect Apple Music</button>'
-        : `${APPLE_MUSIC_TOKEN ? '' : `<label class="field-label" for="amTok">Developer token</label>
-          <textarea id="amTok" class="field" rows="3" placeholder="eyJhbGciOiJFUzI1NiIs…" spellcheck="false">${esc(load('amToken', ''))}</textarea>`}
-          <button class="btn btn-solid" data-act="am-connect" ${AM.status === 'connecting' ? 'disabled' : ''}>Connect Apple Music</button>`}
+    <h2 class="eyebrow">Playback</h2>
+    <div class="panel settings">
+      ${row('Autoplay next episode', 'When a podcast episode or lecture ends, the next one starts by itself.', sw('autoplay', state.autoplay, 'Autoplay next episode'))}
+      ${row('Podcast speed', 'Speed for podcasts and lectures. Music always plays at normal speed.', `<button class="btn" data-act="speed">${state.speed}×</button>`)}
     </div>
-    <h2 class="eyebrow">My files</h2>
-    <div class="panel">
-      <p class="empty" style="padding-top:0">${state.files.length} song${state.files.length === 1 ? '' : 's'} saved on this device.</p>
-      <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-solid" data-act="add-files">${ICON.plus} Add music</button>
-      ${state.files.length ? '<button class="btn" data-act="files-clear">Remove all</button>' : ''}</span>
-    </div>
-    <h2 class="eyebrow">Downloaded episodes</h2>
-    <div class="panel">
-      <p class="empty" style="padding-top:0">${state.downloads.size} episode${state.downloads.size === 1 ? '' : 's'} saved on this device (${mb([...state.downloads.values()].reduce((a, d) => a + (d.size || 0), 0))}).</p>
-      ${state.downloads.size ? '<button class="btn" data-act="dl-clear">Delete all downloads</button>' : ''}
+    <h2 class="eyebrow">Your files &amp; downloads</h2>
+    <div class="panel settings">
+      ${row(`${nFiles} file${nFiles === 1 ? '' : 's'} in My Files`, 'Songs, lectures and Quran you added from this device.', `<button class="btn btn-solid" data-act="add-files">${ICON.plus} Add</button>`)}
+      ${row('Google Drive sync', driveOn ? 'On · your files appear on every device you connect.' : 'Off · turn it on in My Library to see your files on every device.', `<button class="btn" data-act="goto" data-view="library">${driveOn ? 'Manage' : 'Set up'}</button>`)}
+      ${row(`${nDl} downloaded episode${nDl === 1 ? '' : 's'}`, `${mb([...state.downloads.values()].reduce((x, d) => x + (d.size || 0), 0))} on this device, playable offline.`, nDl ? '<button class="btn" data-act="dl-clear">Delete all</button>' : '')}
+      ${nFiles ? row('Remove all my files', 'Removes them from this device only.', '<button class="btn danger-btn" data-act="files-clear">Remove</button>') : ''}
     </div>
     <h2 class="eyebrow">Lyrics</h2>
+    <div class="panel settings">
+      ${row('Lyric timing fixes', `On 30-second previews the app guesses where the clip starts. Tap the line you hear and it remembers. You’ve fixed ${fixedCount} song${fixedCount === 1 ? '' : 's'}.`, fixedCount ? '<button class="btn" data-act="offsets-clear">Reset</button>' : '')}
+    </div>
+    ${APPLE_MUSIC_TOKEN || load('amToken', '') || state.me?.isAdmin || AM.status === 'connected' ? `    <h2 class="eyebrow">Apple Music · full songs</h2>
     <div class="panel">
-      <p class="empty" style="padding-top:0">On 30-second previews the app guesses where the clip starts. If it’s off, tap the line you hear and the app remembers it. You’ve fixed ${fixedCount} song${fixedCount === 1 ? '' : 's'}.</p>
-      ${fixedCount ? '<button class="btn" data-act="offsets-clear">Reset my fixes</button>' : ''}
+      <span class="pill" style="background:${color}">${esc(label)}</span>
+      <p class="empty">Without this, online songs are 30-second previews. With it, every song plays in full and the lyrics follow along exactly. Needs an Apple Music subscription.</p>
+      ${AM.status === 'connected'
+        ? '<button class="btn btn-solid" data-act="am-disconnect">Disconnect Apple Music</button>'
+        : `${APPLE_MUSIC_TOKEN || !state.me?.isAdmin ? '' : `<label class="field-label" for="amTok">Developer token (manager only)</label>
+          <textarea id="amTok" class="field" rows="3" placeholder="eyJhbGciOiJFUzI1NiIs…" spellcheck="false">${esc(load('amToken', ''))}</textarea>`}
+          <button class="btn btn-solid" data-act="am-connect" ${AM.status === 'connecting' || (!APPLE_MUSIC_TOKEN && !load('amToken', '')) ? 'disabled' : ''}>Connect Apple Music</button>
+          ${!APPLE_MUSIC_TOKEN && !load('amToken', '') ? '<p class="item-sub" style="margin-top:8px">Coming soon.</p>' : ''}`}
+    </div>
+` : ''}
+    <h2 class="eyebrow">About</h2>
+    <div class="panel settings">
+      ${row('Pulse Stream', `Version ${APP_VERSION} · Free, no ads.`, '<button class="btn" data-act="check-update">Check for updates</button>')}
+      ${row('Privacy Policy', 'What the app keeps and where.', '<a class="btn" href="privacy.html" target="_blank" rel="noopener">Open</a>')}
+      ${row('Terms of Use', '', '<a class="btn" href="terms.html" target="_blank" rel="noopener">Open</a>')}
+      ${!CONTACT_EMAIL.includes('@') ? '' : row('Contact &amp; feedback', 'Questions, ideas or a problem? Write to us.', '<a class="btn" href="mailto:${CONTACT_EMAIL}?subject=Pulse%20Stream">Email</a>')}
     </div>`;
 }
 
@@ -3627,11 +3642,13 @@ document.addEventListener('click', (e) => {
     }
     case 'mix-play': case 'mix-shuffle': state.context = 'Daily Mix'; if (lists.mix?.length) { setQueue(act === 'mix-shuffle' ? seededShuffle(lists.mix, String(Date.now())) : lists.mix, 0); } break;
     case 'search-try': { const inp = $('#allSearch'); if (inp) { inp.value = el.textContent; inp.dispatchEvent(new Event('input')); } break; }
-    case 'autoplay': state.autoplay = !state.autoplay; save('autoplay', state.autoplay); closeSheet(); toast(state.autoplay ? 'Autoplay on: the next episode starts by itself' : 'Autoplay off: stops after each episode'); break;
+    case 'check-update': navigator.serviceWorker?.getRegistration().then((r) => r?.update()).finally(() => { toast('Checking… the newest version loads in a moment'); setTimeout(() => location.reload(), 1500); }); break;
+    case 'autoplay': state.autoplay = !state.autoplay; save('autoplay', state.autoplay); closeSheet(); if (state.view === 'settings') renderSettings(); toast(state.autoplay ? 'Autoplay on: the next episode starts by itself' : 'Autoplay off: stops after each episode'); break;
     case 'speed': {
       const steps = [1, 1.25, 1.5, 1.75, 2, 0.75];
       state.speed = steps[(steps.indexOf(state.speed) + 1) % steps.length]; save('speed', state.speed);
       if (current()?.kind === 'episode') { audio.playbackRate = state.speed; audio.defaultPlaybackRate = state.speed; }
+      if (state.view === 'settings') renderSettings();
       if (el.classList.contains('sheet-opt')) { closeSheet(); toast(`Speed ${state.speed}×`); }
       if (state.view === 'now') { const b = $('.np-speed'); if (b) b.textContent = `${state.speed}×`; } else el.textContent = `Speed ${state.speed}×`;
       break;
@@ -3735,7 +3752,8 @@ setTimeout(checkNewEpisodes, 2500);
 setInterval(checkNewEpisodes, 30 * 60 * 1000);
 let lastCheck = Date.now();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 10 * 60 * 1000) { lastCheck = Date.now(); checkNewEpisodes(); } });
-addEventListener('online', () => checkNewEpisodes());
+addEventListener('online', () => { checkNewEpisodes(); toast('Back online'); });
+addEventListener('offline', () => toast('You’re offline · your files and downloaded episodes still play'));
 // Check the saved sign-in is still valid (the manager may have signed someone out or blocked them).
 if (state.token) api('/me').then((d) => { state.me = d.user; save('me', d.user); }).catch(() => { if (!state.token && ['account', 'manager'].includes(state.view)) render(); });
 // Google Drive: browsers only allow the Google sign-in window after a tap, so the first tap in a visit syncs.

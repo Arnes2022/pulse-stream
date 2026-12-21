@@ -886,3 +886,7 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .gd-bar .btn { flex-shrink: 0; height: 34px; padding: 0 14px; font-size: 12px; }
 .item-sub .cloud-dot { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 6px; vertical-align: -3px; color: #8AB4F8; font-style: normal; }
 .item-sub .cloud-dot svg { width: 15px; height: 15px; }
+.panel.settings { padding-top: 4px; padding-bottom: 4px; }
+.panel.settings .setting-row:last-child { border-bottom: 0; }
+.panel.settings .setting-row .btn { flex-shrink: 0; }
+.panel.settings a.btn { text-decoration: none; }

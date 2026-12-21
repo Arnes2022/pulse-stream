@@ -900,3 +900,5 @@ img.avatar { object-fit: cover; background: var(--chip); }
 @media (max-width: 959px) { .home-brand .brand-sm { font-size: 18px; letter-spacing: 3px; } .home-logo { width: 42px; height: 42px; } }
 @media (max-width: 959px) { .home-brand .brand-sm { font-size: 17px; letter-spacing: 2px; font-weight: 400; } }
 @media (max-width: 959px) { .home-brand .brand-sm { font-size: 15.5px; letter-spacing: 2px; } }
+.nasheed-head { display: flex; gap: 16px; align-items: center; margin: 18px 0 6px; }
+.nasheed-head img { width: 112px; height: 112px; border-radius: 16px; object-fit: cover; flex-shrink: 0; }

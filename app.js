@@ -112,8 +112,7 @@ GENRES.push(
   { key: 'nasheeds', label: 'Islamic Nasheeds', terms: ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'maher zain', 'sami yusuf', 'نشيد'], color: 'var(--green)', hidden: true });
 GENRES.find((g) => g.key === 'nasheed').terms = ['nasheed', 'islamic nasheed', 'nasheed vocals only', 'anasheed', 'نشيد'];
 const MUSIC_CATS = [
-  { label: 'Popular Music', sub: 'Pop, R&B, hip-hop, classics', img: 'assets/music-popular.jpg', act: 'genre-open', key: 'popular' },
-  { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds and vocals', img: 'assets/music-nasheeds.jpg', act: 'genre-open', key: 'nasheeds' },
+  { label: 'Islamic Nasheeds', sub: 'Beautiful nasheeds and vocals', img: 'assets/music-nasheeds.jpg', view: 'music' },
   { label: 'Quran Recitation', sub: 'Different reciters and surahs', img: 'assets/music-quran.jpg', view: 'islam/quran' },
   { label: 'Podcasts', sub: 'Islamic and general podcasts', img: 'assets/music-podcasts.jpg', view: 'podcasts' },
 ];
@@ -1463,7 +1462,6 @@ async function renderHome() {
       <span style="display:flex;gap:8px"><button class="round" data-act="goto" data-view="search" aria-label="Search">${ICON.search}</button>
       <button class="round avatar-btn" data-act="goto" data-view="account" aria-label="${state.me ? 'Your profile' : 'Sign in'}">${state.me ? avatar(state.me, 'sm') : ICON.user}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>
-    <div id="mixBox">${mixCard(null)}</div>
     ${state.history.length ? `${section('Recently played', 'library')}<div class="row">${(lists.history = state.history).slice(0, 12).map((t, i) => histTile(t, i)).join('')}</div>` : ''}
     ${inProgress ? continueCard(inProgress) : ''}
     <div id="newEps"></div>
@@ -1471,42 +1469,24 @@ async function renderHome() {
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
     ${section('Categories')}
     <div class="mcats">${MUSIC_CATS.map(musicCat).join('')}</div>
+    ${section('Nasheeds', 'music')}
+    <div class="row" id="homeNasheeds">${rowSkeleton()}</div>
     ${section('Live radio', 'radio')}
-    <div class="row" id="homeRadio">${rowSkeleton(5, 132, 170)}</div>
-    ${section('Made for you', 'music')}
-    <div class="cards" id="cards">${HOME_GENRES.map(() => '<div class="skeleton" style="height:176px"></div>').join('')}</div>
-    ${section('Featured', 'music')}
-    <div class="hero" id="hero"><div class="hero-body"><div class="hero-label">FEATURED</div><h1 class="hero-title">${APP_NAME}</h1></div></div>
-    ${section('Popular songs', 'music')}
-    <div class="row" id="popular">${rowSkeleton()}</div>`;
+    <div class="row" id="homeRadio">${rowSkeleton(5, 132, 170)}</div>`;
   renderNewEpisodes();
-  loadMix();
 
   radioMany(RADIO_CATS[0].q).then((st) => {
     if (state.view !== 'home') return;
     lists.homeRadio = st.slice(0, 12);
     $('#homeRadio').innerHTML = lists.homeRadio.map((s, i) => `<button class="tile st-tile" style="background:${CARD_COLORS[i % CARD_COLORS.length]}" data-act="play" data-list="homeRadio" data-i="${i}">
-      <span class="st-art">${stationLogo(s)}<span class="live-tag">LIVE</span></span><span class="tile-body"><span class="tile-title" style="display:block">${esc(s.title)}</span><span class="tile-sub" style="display:block">${esc(s.country || 'Radio')}</span></span></button>`).join('') || '<div class="empty">No stations found.</div>';
+      <span class="st-art">${stationLogo(s)}<span class="live-tag">LIVE</span></span><span class="tile-body"><span class="tile-title" style="display:block">${esc(s.title)}</span><span class="tile-sub" style="display:block">${esc(s.country || '')}</span></span></button>`).join('');
   }).catch(() => { if ($('#homeRadio')) $('#homeRadio').innerHTML = '<div class="empty">Live radio needs an internet connection.</div>'; });
 
-  try {
-    const popular = await searchSongs('top hits', 20);
-    if (state.view !== 'home') return;
-    lists.popular = popular;
-    const f = popular[0];
-    $('#hero').innerHTML = `${f.art ? `<img src="${esc(f.art)}" alt="">` : ''}<div class="hero-body">
-      <div class="hero-label">FEATURED</div><h1 class="hero-title">${esc(f.title)}</h1>
-      <div style="font-size:12px;letter-spacing:3px">${esc(f.artist.toUpperCase())}</div>
-      <button class="btn" data-act="play" data-list="popular" data-i="0">Listen ${ICON.play}</button></div>`;
-    $('#popular').innerHTML = popular.map((t, i) => songTile(t, 'popular', i)).join('');
-  } catch {
-    if (state.view !== 'home') return;
-    lists.demo = [DEMO];
-    $('#hero').innerHTML = `<div class="hero-body"><div class="hero-label">BUILT-IN DEMO</div><h1 class="hero-title">${esc(DEMO.title)}</h1>
-      <button class="btn" data-act="play" data-list="demo" data-i="0">Listen ${ICON.play}</button></div>`;
-    $('#popular').outerHTML = errorBox('Couldn’t reach the online library. Check your internet connection.');
-  }
-  await genreCards(HOME_GENRES);
+  const g = GENRES.find((x) => x.key === 'nasheeds');
+  genreSongs(g).then((L) => {
+    if (state.view !== 'home' || !$('#homeNasheeds')) return;
+    $('#homeNasheeds').innerHTML = L.length ? L.slice(0, 20).map((t, i) => songTile(t, 'g-nasheeds', i)).join('') : '<div class="empty">No nasheeds found right now.</div>';
+  }).catch(() => { if ($('#homeNasheeds')) $('#homeNasheeds').outerHTML = errorBox('Nasheeds need an internet connection.'); });
 }
 function mixCard(mix) {
   const arts = mix ? mix.tracks.map((t) => t.art).filter(Boolean).slice(0, 4) : [];
@@ -1561,30 +1541,30 @@ function renderNewEpisodes() {
 }
 
 /* ----- Music ----- */
+async function searchNasheeds(q, limit = 30) {
+  const runs = await Promise.allSettled([searchSongs(q + ' nasheed', limit), searchSongs(q + ' islamic', 15)]);
+  if (runs.every((r) => r.status === 'rejected')) throw new Error('offline');
+  const seen = new Set();
+  return runs.flatMap((r) => r.value || []).filter((t) => !seen.has(t.id) && seen.add(t.id));
+}
 async function renderMusic() {
   if (state.genreOpen) return renderGenre();
+  const g = GENRES.find((x) => x.key === 'nasheeds');
+  const likedN = state.liked.filter((t) => t.kind !== 'episode');
   main.innerHTML = `
-    <div class="header"><h1 class="h-wide">Music</h1>
-      <button class="round" data-act="add-files" aria-label="Add music files from this device">${ICON.plus}</button></div>
-    <label class="search">${ICON.search}<input id="libSearch" type="search" placeholder="Songs, artists or Quran recitations" value="${esc(state.libQuery)}" aria-label="Search songs and recitations"></label>
+    <div class="header"><h1 class="h-wide">Nasheeds</h1></div>
+    <label class="search">${ICON.search}<input id="libSearch" type="search" placeholder="Search nasheeds or singers" value="${esc(state.libQuery)}" aria-label="Search nasheeds"></label>
     <div id="results"></div>
-    ${section('Categories')}
-    <div class="mcats">${MUSIC_CATS.map(musicCat).join('')}</div>
-    <div id="mixBox" style="margin-top:20px">${mixCard(null)}</div>
-    ${state.playlists.length ? `${section('My playlists', 'library')}<div class="row">${state.playlists.slice(0, 10).map((pl) => plTile(pl)).join('')}</div>` : ''}
-    ${section('Discover')}
-    <div class="genres">${GENRES.filter((g) => !g.hidden).map((g) => `<button class="genre" style="background:${g.color}" data-act="genre-open" data-key="${g.key}"><span>${esc(g.label.toUpperCase())}</span>${img(lists['g-' + g.key]?.[0]?.art)}</button>`).join('')}</div>
-    ${section('Popular songs')}
-    <div class="row" id="popular">${rowSkeleton()}</div>
-    ${state.liked.length ? `${section('Liked songs', 'favorites')}<div class="list">${(lists.liked = state.liked).slice(0, 5).map((t, i) => itemRow(t, 'liked', i)).join('')}</div>` : ''}`;
-  loadMix();
-  // fill the Discover tiles' pictures as their songs arrive
-  GENRES.filter((g) => !g.hidden).forEach(async (g) => {
-    try { await genreSongs(g); } catch { return; }
-    const tile = $(`.genre[data-key="${g.key}"]`);
-    const a = lists['g-' + g.key]?.[0]?.art;
-    if (tile && a && !tile.querySelector('img')) tile.querySelector('.ph')?.replaceWith(Object.assign(document.createElement('img'), { className: 'art', src: a, alt: '' }));
-  });
+    <div class="nasheed-head"><img src="assets/music-nasheeds.jpg" alt=""><div><div class="show-title">Islamic Nasheeds</div><div class="item-sub">Beautiful nasheeds and vocals</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-gold" data-act="play" data-list="g-nasheeds" data-i="0">${ICON.play} Play</button>
+      <button class="btn" data-act="nasheed-shuffle">${ICON.shuffle} Shuffle</button></div></div></div>
+    ${likedN.length ? `${section('Your liked', 'favorites')}<div class="list">${(lists.liked = likedN).slice(0, 5).map((t, i) => itemRow(t, 'liked', i)).join('')}</div>` : ''}
+    ${section('All nasheeds')}
+    <div id="gList">${skeletonList(8)}</div>`;
+  genreSongs(g).then((L) => {
+    if (!$('#gList') || state.view !== 'music') return;
+    $('#gList').innerHTML = L.length ? `<div class="list">${L.map((t, i) => itemRow(t, 'g-nasheeds', i)).join('')}</div>` : '<div class="empty">Nothing found.</div>';
+  }).catch(() => { if ($('#gList')) $('#gList').innerHTML = errorBox('Nasheeds need an internet connection.'); });
   const run = debounce(async (q) => {
     state.libQuery = q;
     const box = $('#results');
@@ -1592,18 +1572,14 @@ async function renderMusic() {
     if (!q.trim()) { box.innerHTML = ''; return; }
     box.innerHTML = `<h2 class="eyebrow">Results</h2>${skeletonList(4)}`;
     try {
-      const res = await searchSongs(q, 30);
+      const res = await searchNasheeds(q);
       if (state.libQuery !== q || !$('#results')) return;
       lists.search = res;
-      box.innerHTML = `<h2 class="eyebrow">Results</h2>` + (res.length ? `<div class="list">${res.map((t, i) => itemRow(t, 'search', i)).join('')}</div>` : '<div class="empty">No songs found. Try another spelling.</div>');
+      box.innerHTML = `<h2 class="eyebrow">Results</h2>` + (res.length ? `<div class="list">${res.map((t, i) => itemRow(t, 'search', i)).join('')}</div>` : '<div class="empty">No nasheeds found. Try another spelling.</div>');
     } catch { box.innerHTML = errorBox('Search needs an internet connection.'); }
   }, 350);
   $('#libSearch').addEventListener('input', (e) => run(e.target.value));
   if (state.libQuery) run(state.libQuery);
-  try {
-    const popular = lists.popular?.length ? lists.popular : (lists.popular = await searchSongs('top hits', 20));
-    if ($('#popular') && state.view === 'music') $('#popular').innerHTML = popular.map((t, i) => songTile(t, 'popular', i)).join('');
-  } catch { if ($('#popular')) $('#popular').outerHTML = errorBox('Couldn’t reach the online library.'); }
 }
 
 function renderGenre() {
@@ -1611,7 +1587,7 @@ function renderGenre() {
   if (!g) { state.genreOpen = null; return renderMusic(); }
   const cat = MUSIC_CATS.find((c) => c.key === g.key);
   main.innerHTML = `
-    <div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><div style="font-size:11px;font-weight:600;letter-spacing:4px">MUSIC</div><span style="width:44px"></span></div>
+    <div class="header"><button class="round" data-act="back" aria-label="Back">${ICON.back}</button><div style="font-size:11px;font-weight:600;letter-spacing:4px">NASHEEDS</div><span style="width:44px"></span></div>
     <div class="show-head">${cat ? `<img src="${cat.img}" alt="">` : `<span class="pl-big" style="background:${g.color}">${ICON.music}</span>`}<div style="min-width:0"><div class="show-title">${esc(g.label)}</div>
       <div class="item-sub" style="margin-top:6px">${esc(cat ? cat.sub : 'Songs to discover')}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-gold" data-act="play" data-list="g-${g.key}" data-i="0">${ICON.play} Play</button>
@@ -2073,21 +2049,20 @@ function contextFor(name = '') {
 function renderSearch() {
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Search</h1></div>
-    <label class="search">${ICON.search}<input id="allSearch" type="search" placeholder="Songs, recitations, podcasts, stations" value="${esc(state.searchQuery)}" aria-label="Search everything" autofocus></label>
-    <div class="chips">${['Quran recitation', 'Nasheed', 'Mufti Menk', 'Amharic', 'Seerah', 'Sheger FM'].map((x) => `<button class="chip" data-act="search-try">${x}</button>`).join('')}</div>
+    <label class="search">${ICON.search}<input id="allSearch" type="search" placeholder="Podcasts, nasheeds, recitations, stations" value="${esc(state.searchQuery)}" aria-label="Search everything" autofocus></label>
+    <div class="chips">${['Quran recitation', 'Maher Zain', 'Mufti Menk', 'Tafsir', 'Seerah', 'Sheger FM'].map((x) => `<button class="chip" data-act="search-try">${x}</button>`).join('')}</div>
     <div id="allResults"></div>`;
   const run = debounce(async (q) => {
     state.searchQuery = q;
     const box = $('#allResults');
     if (!box) return;
-    if (!q.trim()) { box.innerHTML = '<div class="empty">Search across songs, Quran recitations, podcasts and live radio at once.</div>'; return; }
+    if (!q.trim()) { box.innerHTML = '<div class="empty">Search podcasts, nasheeds, Quran recitations and live radio at once.</div>'; return; }
     box.innerHTML = `<div class="eyebrow">Searching…</div>${skeletonList(5)}`;
-    const [songs, pods, radio, artists] = await Promise.allSettled([searchSongs(q, 12), searchPodcasts(q, 10), radioMany([{ name: q }]), deezer(`/search/artist?q=${encodeURIComponent(q)}&limit=8`)]);
+    const [songs, pods, radio] = await Promise.allSettled([searchNasheeds(q, 12), searchPodcasts(q, 10), radioMany([{ name: q }])]);
     if (state.searchQuery !== q || !$('#allResults')) return;
-    const S = songs.value || [], Pd = pods.value || [], Rd = (radio.value || []).slice(0, 8), Ar = (artists.value?.data || []).filter((a) => a.nb_fan > 200);
+    const S = (songs.value || []).slice(0, 12), Pd = pods.value || [], Rd = (radio.value || []).slice(0, 8);
     lists.sSongs = S; lists.shows = Pd; lists.sRadio = Rd;
-    box.innerHTML = (Ar.length ? `${section('Artists')}<div class="row">${Ar.map(artistBubble).join('')}</div>` : '') + (S.length ? `${section('Songs & recitations')}<div class="list">${S.map((t, i) => itemRow(t, 'sSongs', i)).join('')}</div>` : '')
-      + (Pd.length ? `${section('Podcasts')}<div class="list">${Pd.map((x, i) => showRow(x, 'shows', i)).join('')}</div>` : '')
+    box.innerHTML = (Pd.length ? `${section('Podcasts')}<div class="list">${Pd.map((x, i) => showRow(x, 'shows', i)).join('')}</div>` : '') + (S.length ? `${section('Nasheeds')}<div class="list">${S.map((t, i) => itemRow(t, 'sSongs', i)).join('')}</div>` : '')
       + (Rd.length ? `${section('Live radio')}<div class="list">${Rd.map((x, i) => stationRow(x, 'sRadio', i)).join('')}</div>` : '')
       || (songs.status === 'rejected' && pods.status === 'rejected' ? errorBox('Search needs an internet connection.') : '<div class="empty">Nothing found. Try another spelling.</div>');
   }, 350);
@@ -3625,6 +3600,7 @@ document.addEventListener('click', (e) => {
       toast('Playlist deleted'); history.back(); break;
     }
     case 'genre-open': state.genreOpen = el.dataset.key; if (state.view === 'music' && location.hash === '#music/genre') renderGenre(); else location.hash = 'music/genre'; break;
+    case 'nasheed-shuffle': { const L = lists['g-nasheeds'] || []; if (L.length) setQueue(seededShuffle(L, String(Date.now())), 0); break; }
     case 'genre-shuffle': { const L = lists['g-' + state.genreOpen]; if (L?.length) setQueue(seededShuffle(L, String(Date.now())), 0); break; }
     case 'kahf': playKahf(); break;
     case 'dhikr': {

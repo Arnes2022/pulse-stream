@@ -177,18 +177,16 @@ const POD_CATS = [
   { label: 'News',
     terms: ['world news', 'news podcast', 'daily news', 'bbc news', 'npr news', 'al jazeera', 'dw news', 'ethiopia news', 'amharic news', 'middle east news', 'africa news'],
     keep: (s) => /news/i.test(s.genres.join(' ') + ' ' + s.title) },
-  { label: 'Nature & Science', terms: ['nature', 'wildlife', 'bbc earth', 'national geographic', 'nature sounds', 'animals', 'ocean', 'planet earth', 'environment', 'natural history', 'science'],
-    keep: (s) => /nature|natural|science|earth|wildlife|animal|environment|ocean|planet/i.test(s.genres.join(' ') + ' ' + s.title) },
   { label: 'History', terms: ['history', 'islamic history', 'world history', 'history podcast', 'ancient history', 'history of africa', 'ethiopian history', 'ottoman history', 'history of islam'],
     keep: (s) => /history/i.test(s.genres.join(' ') + ' ' + s.title) },
-  { label: 'Technology & Science', terms: ['technology', 'tech news', 'science', 'science podcast', 'artificial intelligence', 'space', 'physics', 'engineering', 'gadgets', 'computers'],
-    keep: (s) => /technolog|science|tech|engineering|space|physics|ai\b/i.test(s.genres.join(' ') + ' ' + s.title) },
+  { label: 'Science', terms: ['science', 'science podcast', 'technology', 'tech news', 'artificial intelligence', 'space', 'physics', 'engineering', 'nature', 'wildlife', 'bbc earth', 'national geographic', 'natural history', 'planet earth', 'environment', 'ocean'],
+    keep: (s) => /technolog|science|tech|engineering|space|physics|ai\b|nature|natural|earth|wildlife|animal|environment|ocean|planet/i.test(s.genres.join(' ') + ' ' + s.title) },
   { label: 'Documentaries', terms: ['documentary', 'documentary podcast', 'investigative documentary', 'bbc documentary', 'audio documentary', 'true stories documentary'],
     keep: (s) => /documentar|history|society|news/i.test(s.genres.join(' ') + ' ' + s.title) },
   { label: 'Stories', term: 'stories' },
 ];
 // Order of the chips: the four main collections first.
-{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'News', 'History', 'Documentaries', 'Technology & Science', 'Nature & Science', 'Orthodox & Christian', 'International', 'Business & Education'];
+{ const first = ['Islamic', 'Kalamullah speakers', 'Ethiopian & Amharic', 'News', 'History', 'Documentaries', 'Science', 'Orthodox & Christian', 'International', 'Business & Education'];
   const rank = (c) => (first.includes(c.label) ? first.indexOf(c.label) : 99);
   POD_CATS.sort((x, y) => rank(x) - rank(y)); }
 ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
@@ -210,7 +208,7 @@ const RADIO_CATS = [
   { label: 'Ethiopia', q: [{ countrycode: 'ET' }, { language: 'amharic' }, { language: 'oromo' }, { language: 'tigrinya' }, { tag: 'ethiopia' }, { tag: 'amharic' }] },
   { label: 'International', q: [{}] },
   { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
-  { label: 'Sudanese madeeh', q: [{ name: 'مديح' }, { name: 'التجانية', countrycode: 'SD' }, { name: 'أهل الصفا', countrycode: 'SD' }, { name: 'السيادة', countrycode: 'SD' }] },
+  { label: 'Sudan nasheed', q: [{ name: 'مديح' }, { name: 'التجانية', countrycode: 'SD' }, { name: 'أهل الصفا', countrycode: 'SD' }, { name: 'السيادة', countrycode: 'SD' }] },
   { label: 'Arabic', q: [{ language: 'arabic' }] },
   { label: 'Nature sounds', q: [{ tag: 'nature' }, { tag: 'nature sounds' }, { tag: 'rain' }, { tag: 'relaxation' }] },
 ];
@@ -1521,8 +1519,7 @@ const YT_CHANNELS = [
   { id: 'UCzVyRGnKoxIXPxnx31ZfiOQ', name: 'Mesut Kurtis', group: 'nasheeds' },
   { id: 'UC1K5QaAMxnVBkLX50UfNobw', name: 'Ethio Neshida', group: 'nasheeds' },
   { id: 'UCrGdgMLgAo2LBtMT_POwlWw', name: 'Oromo Nashida', group: 'nasheeds' },
-  { id: 'UCT13Cc473Y7XT7PIhoN1DLA', name: 'Sudan Madeeh', group: 'nasheeds' },
-  { id: 'UCn3sqq8MRQOH-0uWry-E3Cw', name: 'Sudan Madeeh 2', group: 'nasheeds' },
+  { id: 'UCT13Cc473Y7XT7PIhoN1DLA', name: 'Sudan Nasheed', group: 'nasheeds' },
   { id: 'UCriMjuMrhDlxSzieh5NnLYQ', name: 'Nejashi TV', group: 'ethiopian' },
   { id: 'UCVcc_sbg3AcXLV9vVufJrGg', name: 'EBS TV', group: 'ethiopian' },
   { id: 'UCNye-wNBqNL5ZzHSJj3l8Bg', name: 'Al Jazeera', group: 'news' },
@@ -1827,11 +1824,11 @@ function renderGenre() {
 
 /* ----- Podcasts ----- */
 // Podcast page "Categories": big picture cards that open into a row of episodes (from the design video).
-// Home banner: a slideshow that previews Documentary, History and Technology & Science.
+// Home banner: a slideshow that previews Documentary, History and Science.
 const HERO = [
   { key: 'doc', badge: 'Documentary · وثائقي', title: 'Forests, Oceans & Wildlife', text: 'Films that bring the wonders of creation close: mountains, rivers and the animals that live there.', img: 'pod-documentary' },
   { key: 'history', badge: 'History · التاريخ', title: 'Arches & Golden Lanterns', text: 'Journey through the luminous courts, manuscripts, and scholars of Islamic civilization.', img: 'pod-history' },
-  { key: 'science', badge: 'Technology & Science · العلوم والتقنية', title: 'Cosmos & Molecules', text: 'From distant galaxies to the tiny building blocks of life, explained clearly.', img: 'pod-science' },
+  { key: 'science', badge: 'Science · العلوم', title: 'Cosmos, Tech & Wildlife', text: 'From distant galaxies to the tiny building blocks of life, explained clearly.', img: 'pod-science' },
 ];
 let heroTimer = null;
 function heroSlides() {
@@ -1874,7 +1871,7 @@ let heroSwiped = false;
 const PCATS = [
   { key: 'doc', title: 'Documentary', sub: 'Explore nature & wildlife', img: 'pod-documentary', groups: ['documentary', 'nature'], podcasts: 'Documentaries' },
   { key: 'history', title: 'History', sub: 'Ancient civilizations & stories', img: 'pod-history', groups: ['history'], podcasts: 'History' },
-  { key: 'science', title: 'Technology & Science', sub: 'Cosmos, molecules & innovation', img: 'pod-science', groups: ['science'], podcasts: 'Technology & Science' },
+  { key: 'science', title: 'Science', sub: 'Cosmos, technology & wildlife', img: 'pod-science', groups: ['science', 'nature'], podcasts: 'Science' },
 ];
 function pcatPanel() {
   const c = PCATS.find((x) => x.key === state.pcatOpen); if (!c) return '';

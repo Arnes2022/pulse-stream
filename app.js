@@ -1518,7 +1518,6 @@ const YT_CHANNELS = [
   { id: 'UCB9Iev_eM4rQBlaaVr0qVxw', name: 'Humood', group: 'nasheeds' },
   { id: 'UCzVyRGnKoxIXPxnx31ZfiOQ', name: 'Mesut Kurtis', group: 'nasheeds' },
   { id: 'UC1K5QaAMxnVBkLX50UfNobw', name: 'Ethio Neshida', group: 'nasheeds' },
-  { id: 'UCrGdgMLgAo2LBtMT_POwlWw', name: 'Oromo Nashida', group: 'nasheeds' },
   { id: 'UCT13Cc473Y7XT7PIhoN1DLA', name: 'Sudan Nasheed', group: 'nasheeds' },
   { id: 'UCriMjuMrhDlxSzieh5NnLYQ', name: 'Nejashi TV', group: 'ethiopian' },
   { id: 'UCVcc_sbg3AcXLV9vVufJrGg', name: 'EBS TV', group: 'ethiopian' },
@@ -1794,7 +1793,7 @@ async function renderMusic() {
   const one = state.nasheedChannel && chans.find((c) => c.id === state.nasheedChannel);
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Nasheed</h1></div>
-    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Nasheed</div><div class="item-sub">Full nasheeds: Arabic (Al-Muqit, Alafasy, Humood, Mesut Kurtis), Maher Zain, Sami Yusuf, Ethiopian neshida & menzuma, Oromo nashida and Sudanese madeeh</div></div></div>
+    <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Nasheed</div><div class="item-sub">Full nasheeds: Arabic (Al-Muqit, Alafasy, Humood, Mesut Kurtis), Maher Zain, Sami Yusuf, Ethiopian neshida & menzuma and Sudan nasheed</div></div></div>
     <div class="chips">${[`<button class="chip ${one ? '' : 'active'}" data-act="nasheed-channel" data-key="">All</button>`, ...chans.map((c) => `<button class="chip ${one?.id === c.id ? 'active' : ''}" data-act="nasheed-channel" data-key="${c.id}">${esc(c.name)}</button>`)].join('')}</div>
     <div class="vgrid" id="vgrid">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:16/12;border-radius:14px"></div>').join('')}</div>`;
   try {

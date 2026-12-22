@@ -216,7 +216,7 @@ const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--re
 
 /* ---------- state ---------- */
 const state = {
-  view: 'home', libQuery: '', fileTab: 'albums', fileGroup: null, dlGroup: null, podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
+  view: 'home', khutbaLang: load('khutbaLang', 'am'), libQuery: '', fileTab: 'albums', fileGroup: null, dlGroup: null, podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
   radioCat: 0, radioQuery: '', favTab: 'songs', searchQuery: '',
   history: load('history', []), playlists: load('playlists', []), openPlaylist: null, sleep: null,
   follows: load('follows', []), latest: load('latest', {}), stations: load('stations', []),
@@ -1434,7 +1434,7 @@ function errorBox(msg) { return `<div class="empty">${esc(msg)}<br><button class
 function refreshPlayingMarks() { const id = current()?.id; $$('[data-track-id]').forEach((el) => el.classList.toggle('playing', el.dataset.trackId === id)); }
 
 /* ---------- views ---------- */
-const VIEWS = ['home', 'videos', 'links', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user', 'manager'];
+const VIEWS = ['home', 'videos', 'khutba', 'links', 'music', 'podcasts', 'radio', 'favorites', 'library', 'now', 'settings', 'search', 'islam', 'artist', 'shared', 'account', 'user', 'manager'];
 function go(view, extra = {}) {
   Object.assign(state, extra);
   if (location.hash !== '#' + view) location.hash = view; else render();
@@ -1472,7 +1472,7 @@ function render() {
   main.scrollTop = 0; window.scrollTo(0, 0);
   document.body.dataset.page = v;
   document.body.classList.remove('lyrics-open');
-  ({ home: renderHome, videos: renderVideos, links: renderLinks, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser, manager: renderManager })[v]();
+  ({ home: renderHome, videos: renderVideos, khutba: renderKhutba, links: renderLinks, music: renderMusic, podcasts: renderPodcasts, radio: renderRadio, favorites: renderFavorites, library: renderLibrary, now: renderNow, settings: renderSettings, search: renderSearch, islam: renderIslam, artist: renderArtist, shared: renderShared, account: renderAccount, user: renderUser, manager: renderManager })[v]();
 }
 
 const section = (title, more) => `<div class="sec-head"><h2 class="eyebrow">${title}</h2>${more ? `<button class="more" data-act="goto" data-view="${more}">See all</button>` : ''}</div>`;
@@ -1541,9 +1541,10 @@ const ytCache = new Map();
 async function ytFeed(ch) {
   const hit = ytCache.get(ch.id);
   if (hit && Date.now() - hit.at < 15 * 60e3) return hit.items;
-  let r = await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?playlist_id=UULF' + ch.id.slice(2))).catch(() => null);
-  if (!r || !r.ok) r = await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?channel_id=' + ch.id));
-  if (!r.ok) throw new Error('feed');
+  let r = /^PL/.test(ch.id) ? await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?playlist_id=' + ch.id)).catch(() => null) : null;
+  if (!r || !r.ok) r = /^PL/.test(ch.id) ? r : await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?playlist_id=UULF' + ch.id.slice(2))).catch(() => null);
+  if ((!r || !r.ok) && !/^PL/.test(ch.id)) r = await fetch(FEED_HELPER + encodeURIComponent('https://www.youtube.com/feeds/videos.xml?channel_id=' + ch.id));
+  if (!r || !r.ok) throw new Error('feed');
   const d = new DOMParser().parseFromString(await r.text(), 'text/xml');
   const items = [...d.getElementsByTagName('entry')].map((e) => {
     const vid = e.getElementsByTagName('yt:videoId')[0]?.textContent || '';
@@ -1642,6 +1643,50 @@ function wxLocate() {
 }
 
 
+/* ----- Jumaa Khutba: Friday sermons in English and Amharic, as videos (YouTube playlists) and audio (podcasts). ----- */
+const KHUTBA = {
+  en: { label: 'English', videos: [
+      ['PLutdSTmJ7bAJi20r4ZAVKR-DfzJm99Tlv', 'Nouman Ali Khan'], ['PLQ02IYL5pmhHsQdB21nVwbhX32rMthUyD', 'Omar Suleiman · Yaqeen'],
+      ['PL2F889671AB85DDCC', 'Green Lane Masjid'], ['PLa2yJTGKUoK0rYAQ5QTQUHYziYxM6oNJs', 'Al-Amaan Center'], ['PLFyO0Qx1e9fvCwNKK0xL-vSSByelpr56-', 'Abu Bakr Zoud'],
+      ['PLUZ1Z8sdJwYvZ6sHbXLDCJupc7I7iZJjN', 'MIA Liverpool'], ['PL53177EEC8ED8B6F6', 'Yasir Qadhi'], ['PLs-QYOYqew76MEeUyS0i1gHCE-5Wn49m6', 'Mufti Menk']],
+    picks: [1501099621, 951366827, 1501450841, 1527815185, 1663681533] },
+  am: { label: 'Amharic', videos: [
+      ['PL36bhVTcrBX7Imx57m0Zx6xPlc1mFnNpz', 'Africa TV'], ['PLXVB8L_zcvX2xxDYGqJNGg_0DPqnFuoYS', 'Nejashi TV'], ['PLbnuE3PWXSiPfZPEnqiL9EF0bk1ZccElC', 'Minber Al-Elm'],
+      ['PLq7ivTCvwf4jZwsDzIZwTSaQnYbq9os45', 'Sheikh Mohammed Hamidin'], ['PLrgl7AjWrymHO8o0f69DZ8AtPgwc4P9hD', 'Daewa TV'], ['PLdzWDK0gJgWC6yIlJjdKrLCdd2KBWzJkk', 'Minber TV'],
+      ['PLIUs-NE_7pNnbVHkJOBJQ889p_72K01gk', 'Ustaz Abu Muslim'], ['PL0egsosIsGEVv0i2F6Q_tiTxngkMODb9c', 'Ustaz Ahmed Sheikh Adem'], ['PLt8CW5UUDKYhZxZ-QY8sATUOuQcl8g1Jl', 'Ustaz Abdulwasie']],
+    archive: ['ia-20260801_20260801_1421', 'ia-shekh-zabur-lectures'] },
+};
+async function renderKhutba() {
+  const lang = state.khutbaLang || 'am', K = KHUTBA[lang];
+  const chans = K.videos.map(([id, name]) => ({ id, name, group: 'khutba' }));
+  const one = state.khutbaChannel && chans.find((c) => c.id === state.khutbaChannel);
+  main.innerHTML = `
+    <div class="header"><h1 class="h-wide">Jumaa Khutba</h1></div>
+    <p class="item-sub" style="margin:-6px 0 12px">خطبة الجمعة · የጁሙዓ ኹጥባ · Friday sermons</p>
+    <div class="chips">${Object.entries(KHUTBA).map(([k, v]) => `<button class="chip ${lang === k ? 'active' : ''}" data-act="khutba-lang" data-key="${k}">${v.label}</button>`).join('')}</div>
+    <div class="sec-head"><h2 class="eyebrow">Audio khutbas</h2></div>
+    <div class="list" id="khAudio">${skeletonList(3)}</div>
+    <div class="sec-head" style="margin-top:22px"><h2 class="eyebrow">Video khutbas</h2></div>
+    <div class="chips">${[`<button class="chip ${one ? '' : 'active'}" data-act="khutba-channel" data-key="">All</button>`, ...chans.map((c) => `<button class="chip ${one?.id === c.id ? 'active' : ''}" data-act="khutba-channel" data-key="${c.id}">${esc(c.name)}</button>`)].join('')}</div>
+    <div class="vgrid" id="khVideos">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:16/12;border-radius:14px"></div>').join('')}</div>
+    <p class="item-sub" style="margin-top:18px">Videos play in YouTube’s own player.</p>`;
+  (async () => {
+    try {
+      const shows = [...(K.archive ? ETH_ARCHIVE.filter((x) => K.archive.includes(x.id)) : []), ...(K.picks ? await pickedShows(K.picks).catch(() => []) : [])];
+      if (state.view !== 'khutba' || !$('#khAudio')) return;
+      lists.khShows = shows;
+      $('#khAudio').innerHTML = shows.length ? shows.map((x, i) => showRow(x, 'khShows', i)).join('') : '<div class="empty">No audio right now.</div>';
+    } catch { if ($('#khAudio')) $('#khAudio').innerHTML = errorBox('Audio needs an internet connection.'); }
+  })();
+  try {
+    const seen = new Set();
+    const L = (await ytLatest(one ? [one] : chans)).filter((v) => !seen.has(v.vid) && seen.add(v.vid)).slice(0, 40);
+    if (state.view !== 'khutba' || !$('#khVideos')) return;
+    lists.khutba = L;
+    $('#khVideos').innerHTML = L.length ? L.map((v, i) => videoTile(v, 'khutba', i)).join('') : '<div class="empty">No videos right now.</div>';
+  } catch { if ($('#khVideos')) $('#khVideos').outerHTML = '<div class="empty">Videos need an internet connection.</div>'; }
+}
+
 /* ----- Useful sites ----- */
 const SITES = [
   ['Quran & Islam', [
@@ -1699,7 +1744,7 @@ async function renderHome() {
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
     <div class="sec-head"><h2 class="eyebrow cat-head">Explore ${ORNAMENT}</h2></div>
     <div class="mcats mcats-wide">${MUSIC_CATS.map(musicCat).join('')}</div>
-    <div class="explore-more">${[['History', 'video-go', 'history'], ['Documentary', 'video-go', 'documentary'], ['Science', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Ethiopian', 'video-go', 'ethiopian'], ['Radio', 'goto', 'radio'], ['Sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
+    <div class="explore-more">${[['Khutba', 'goto', 'khutba'], ['History', 'video-go', 'history'], ['Documentary', 'video-go', 'documentary'], ['Science', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Ethiopian', 'video-go', 'ethiopian'], ['Radio', 'goto', 'radio'], ['Sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
     ${section('Watch', 'videos')}
     <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>
     ${section('Nasheeds', 'music')}
@@ -1913,7 +1958,8 @@ async function renderPodcasts() {
     <label class="search">${ICON.search}<input id="podSearch" type="search" placeholder="Search and discover podcasts" value="${esc(state.podQuery)}" aria-label="Search podcasts"></label>
     <div class="chips">${POD_CATS.map((c, i) => c.sub ? '' : `<button class="chip ${!state.podQuery && activeChip === i ? 'active' : ''}" data-act="pod-cat" data-i="${i}">${c.label}</button>`).join('')}</div>
     ${inProgress ? continueCard(inProgress) : ''}
-    ${!state.podQuery && cat.islamic ? `<div class="sec-head"><h2 class="eyebrow">Categories</h2></div>
+    ${!state.podQuery && cat.islamic ? `<button class="kh-banner" data-act="goto" data-view="khutba"><img src="assets/cat-lectures.jpg" alt="" loading="lazy"><span><b>Jumaa Khutba</b><i>خطبة الجمعة · English &amp; Amharic · audio and video</i></span>${ICON.chev}</button>
+    <div class="sec-head"><h2 class="eyebrow">Categories</h2></div>
     <div class="pcats">${PCATS.map((c) => `<button class="pcat pcat-${c.key} ${state.pcatOpen === c.key ? 'on' : ''}" data-act="pcat-open" data-key="${c.key}" aria-expanded="${state.pcatOpen === c.key}"><img src="assets/${c.img}.jpg" alt="" loading="lazy"><span class="pcat-text"><b>${c.title}</b><small>${c.sub}</small></span><span class="pcat-go">${ICON.play}</span></button>`).join('')}</div>
     <div id="pcatPanel">${state.pcatOpen ? pcatPanel() : ''}</div>
     <div class="sec-head"><h2 class="eyebrow">Films &amp; documentaries</h2><button class="more" data-act="video-go" data-key="documentary">See all</button></div>
@@ -2218,6 +2264,7 @@ const ISLAM_TILES = [
   { key: 'lectures', label: 'Islamic lectures', sub: 'Talks and series', ar: 'محاضرات', img: 'assets/cat-reminders.jpg', pod: 'lectures' },
   { key: 'prophets', label: 'Stories of the Prophets', sub: 'Seerah and history', ar: 'قصص الأنبياء', img: 'assets/cat-prophets.jpg', pod: 'prophets' },
   { key: 'dua', label: 'Daily duas', sub: 'Dua and dhikr audio', ar: 'أدعية', img: 'assets/cat-dua.jpg', pod: 'dua' },
+  { key: 'khutba', label: 'Jumaa Khutba', sub: 'English & Amharic, audio and video', ar: 'خطبة الجمعة', img: 'assets/cat-lectures.jpg', go: 'khutba' },
   { key: 'friday', label: 'Friday reminders', sub: 'Al-Kahf, salawat, khutbah', ar: 'الجمعة', img: 'assets/cat-quran.jpg', go: 'islam/friday' },
   { key: 'ramadan', label: 'Ramadan collection', sub: 'Series and reminders', ar: 'رمضان', img: 'assets/cat-reminders.jpg', pod: 'ramadan' },
 ];
@@ -3916,6 +3963,8 @@ document.addEventListener('click', (e) => {
     }
     case 'genre-open': state.genreOpen = el.dataset.key; if (state.view === 'music' && location.hash === '#music/genre') renderGenre(); else location.hash = 'music/genre'; break;
     case 'video-play': playVideo(list?.[i]); break;
+    case 'khutba-lang': state.khutbaLang = el.dataset.key; state.khutbaChannel = ''; save('khutbaLang', state.khutbaLang); renderKhutba(); break;
+    case 'khutba-channel': state.khutbaChannel = el.dataset.key; renderKhutba(); break;
     case 'nasheed-channel': state.nasheedChannel = el.dataset.key; renderMusic(); break;
     case 'video-go': state.videoGroup = el.dataset.key; state.videoChannel = ''; go('videos'); break;
     case 'video-group': state.videoGroup = el.dataset.key; state.videoChannel = ''; renderVideos(); break;

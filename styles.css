@@ -1040,3 +1040,11 @@ img.avatar { object-fit: cover; background: var(--chip); }
 .hs-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1f6f4f, var(--gold, #D4AF37)); border-radius: 4px; }
 .hs-foot span { color: var(--gold, #D4AF37); font-weight: 800; font-size: 13px; letter-spacing: 1px; }
 .hs-dots { position: absolute; right: 16px; bottom: 30px; display: none; }
+/* Jumaa Khutba banner on the Podcast page */
+.kh-banner{display:flex;align-items:center;gap:14px;width:100%;margin:18px 0 4px;padding:10px 14px 10px 10px;border-radius:18px;border:1px solid rgba(212,175,55,.35);background:linear-gradient(120deg,rgba(16,92,70,.55),rgba(20,20,22,.9));color:inherit;text-align:left;cursor:pointer}
+.kh-banner img{width:64px;height:64px;border-radius:12px;object-fit:cover;flex-shrink:0}
+.kh-banner span{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.kh-banner b{font-size:17px;letter-spacing:.3px}
+.kh-banner i{font-style:normal;font-size:12px;opacity:.75}
+.kh-banner svg{width:20px;height:20px;flex-shrink:0;opacity:.7}
+.kh-banner:hover{border-color:rgba(212,175,55,.7)}

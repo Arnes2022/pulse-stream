@@ -215,7 +215,7 @@ const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--re
 /* ---------- state ---------- */
 const state = {
   view: 'home', khutbaLang: load('khutbaLang', 'am'), libQuery: '', fileTab: 'albums', fileGroup: null, dlGroup: null, podCat: 0, podQuery: '', podShow: null, podScroll: 0, podEpQuery: '', rssOpen: false,
-  radioCat: 0, radioQuery: '', favTab: 'songs', searchQuery: '',
+  radioCat: 0, radioQuery: '', favTab: 'episodes', searchQuery: '',
   history: load('history', []), playlists: load('playlists', []), openPlaylist: null, sleep: null,
   follows: load('follows', []), latest: load('latest', {}), stations: load('stations', []),
   downloads: new Map(), downloading: new Map(), dlBlocked: new Set(), speed: load('speed', 1), autoplay: load('autoplay', true),
@@ -2163,7 +2163,8 @@ async function renderRadio() {
 /* ----- Favorites ----- */
 function renderFavorites() {
   const n = state.follows.reduce((a, f) => a + newCount(f), 0);
-  const tabs = [['songs', `Songs · ${likedSongs().length}`], ['episodes', `Episodes · ${likedEpisodes().length}`], ['podcasts', `Podcasts · ${state.follows.length}${n ? ` (${n} new)` : ''}`], ['stations', `Stations · ${state.stations.length}`]];
+  if (state.favTab === 'songs') state.favTab = 'episodes';
+  const tabs = [['episodes', `Episodes · ${likedEpisodes().length}`], ['podcasts', `Podcasts · ${state.follows.length}${n ? ` (${n} new)` : ''}`], ['stations', `Stations · ${state.stations.length}`]];
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Favorites</h1></div>
     <div class="chips" role="tablist">${tabs.map(([k, l]) => `<button class="chip ${state.favTab === k ? 'active' : ''}" role="tab" aria-selected="${state.favTab === k}" data-act="fav-tab" data-tab="${k}">${l}</button>`).join('')}</div>

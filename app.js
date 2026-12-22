@@ -160,7 +160,7 @@ const POD_CATS = [
     keep: (s) => /muslim ?central/i.test(s.author) },
   { label: 'Quran', picks: [625975033, 1020156851], terms: ['quran', 'quran recitation', 'quran tafsir', 'tafsir', 'quran translation', 'koran', 'القرآن الكريم', 'تلاوة', 'تفسير القرآن', 'quran amharic', 'quran oromo'],
     keep: (s) => /quran|qur'an|koran|tafsir|tafseer|tilawa|recit|surah|القرآن|قرآن|تفسير|تلاوة/i.test(s.title + ' ' + s.author) },
-  { label: 'Ethiopian & Amharic', terms: ['amharic', 'amharic podcast', 'ethiopia', 'ethiopian', 'ethiopian podcast', 'habesha', 'addis ababa', 'አማርኛ', 'ኢትዮጵያ', 'afaan oromoo', 'oromo', 'tigrinya', 'eritrea', 'ethiopian news', 'amharic islam'],
+  { label: 'Ethiopian & Amharic', extra: () => ETH_ARCHIVE, picks: [878077329, 1649098661], terms: ['amharic', 'amharic podcast', 'ethiopia', 'ethiopian', 'ethiopian podcast', 'habesha', 'addis ababa', 'አማርኛ', 'ኢትዮጵያ', 'afaan oromoo', 'oromo', 'tigrinya', 'eritrea', 'ethiopian news', 'amharic islam'],
     keep: (s) => /amharic|ethiopia|ethiopian|habesha|addis|oromo|oromia|afaan|tigrinya|tigray|eritrea|ኢትዮጵያ/i.test(s.title + ' ' + s.author) || GEEZ.test(s.title + ' ' + s.author) },
   // Speakers featured on kalamullah.com (Anwar al-Awlaki, Ahmad Jibril and Tarek Mehanna left out on purpose).
   { label: 'Kalamullah speakers',
@@ -288,7 +288,8 @@ async function categoryShows(c) {
   const [picks, rest] = await Promise.allSettled([pickedShows(c.picks), c.terms ? searchPodcastsMany(c.terms, c.keep) : searchPodcasts(c.term, 30)]);
   const P = picks.value || [], ids = new Set(P.map((x) => x.id));
   if (picks.status === 'rejected' && rest.status === 'rejected') throw rest.reason;
-  return dedupeShows([...P, ...(rest.value || []).filter((x) => !ids.has(x.id))]);
+  const X = c.extra ? c.extra() : [];
+  return dedupeShows([...X, ...P, ...(rest.value || []).filter((x) => !ids.has(x.id))]);
 }
 async function searchPodcasts(term, limit = 15) {
   const url = `https://itunes.apple.com/search?${new URLSearchParams({ term, media: 'podcast', entity: 'podcast', limit })}`;
@@ -311,7 +312,28 @@ async function searchPodcastsMany(terms, keep) {
 }
 // Episodes: Apple's list, and the show's own RSS feed when its server lets other sites read it
 // (the feed usually has the whole archive). Whichever has more episodes wins.
+// Shows kept on the Internet Archive (archive.org): each recording in the collection is an episode, in their own order.
+const ETH_ARCHIVE = [
+  ['shekh-zabur-lectures', 'Sheikh Zabuur · ደርስ እና ኹጥባ', 'Sheikh Zabuur'],
+  ['2-253-254', 'ቁርአን ተፍሲር · Quran Tafsir', 'ሸይኽ ሰኢድ አህመድ ሙስጠፋ · Sheikh Seid Ahmed Mustafa'],
+  ['0311011522of41mohammedzainzh', 'ቁርኣን ትርጉም · Tafsir Aal-Imran', 'ሼይኽ ሙሀመድዘይን ዘህረዲን · Sheikh Mohammedzain Zahreddin'],
+  ['20260801_20260801_1421', 'የጁሙዓ ኹጥባ · Jumu\'ah Khutba', 'ሸይኽ ኢልያስ አህመድ · Sheikh Ilyas Ahmed'],
+  ['ibnbabur_gmail_1', 'ቀዋዒዱል ኣርባዓ · The Four Principles', 'ሙሐመድ ሀሳን ማሜ · Muhammad Hassan Mame'],
+  ['quraninoromignatranslation', 'Qur\'aana Afaan Oromoo · Quran in Oromo', 'Quran translation in Afaan Oromoo'],
+].map(([id, title, author]) => ({ id: 'ia-' + id, title, author, art: 'https://archive.org/services/img/' + id, genre: 'Islam', genres: ['Islam'], picked: true }));
+async function archiveEpisodes(show) {
+  const id = String(show.id).slice(3);
+  const m = await getJSON('https://archive.org/metadata/' + encodeURIComponent(id));
+  const files = (m.files || []).filter((f) => /\.mp3$/i.test(f.name) && !/_(64|32|128)kb\.mp3$/i.test(f.name));
+  files.sort((a, b) => coll.compare(a.name, b.name));
+  return files.map((f) => {
+    const name = f.name.split('/').pop().replace(/\.mp3$/i, '').replace(/_/g, ' ').trim();
+    return { id: 'ia-' + id + '-' + hashId(f.name), kind: 'episode', title: name, artist: show.title, art: show.art, src: 'https://archive.org/download/' + encodeURIComponent(id) + '/' + f.name.split('/').map(encodeURIComponent).join('/'),
+      duration: Math.round(parseFloat(f.length) || 0), date: '', preview: false, description: m.metadata?.description ? String(m.metadata.description).slice(0, 600) : '' };
+  });
+}
 async function podcastEpisodes(show, { fresh = false } = {}) {
+  if (String(show.id).startsWith('ia-')) { const ref = showRef(show); return (await archiveEpisodes(show)).map((e) => ({ ...e, show: ref })); }
   const fromApple = /^\d+$/.test(String(show.id)) ? appleEpisodes(show, fresh) : Promise.reject(new Error('no apple id'));
   const fromFeed = show.feedUrl ? fetchFeed(show.feedUrl, fresh).catch((err) => { if (/rss\.muslimcentral\.com/.test(show.feedUrl)) return fetchFeed(show.feedUrl.replace('rss.muslimcentral.com', 'rss.qurancentral.com'), fresh); throw err; }).then((f) => f.episodes.map((e) => ({ ...e, artist: show.title, art: e.art || show.art }))) : Promise.reject(new Error('no feed'));
   const [a, b] = await Promise.allSettled([fromApple, fromFeed]);

@@ -446,7 +446,7 @@ async function radioSearch(params) {
 // Only stations a phone browser can play: a secure (https) stream in MP3 or AAC.
 const playableStation = (s) => /^https:/i.test(s.url_resolved || '') && !+s.hls && /^(mp3|aac|aac\+|mpeg|unknown|)$/i.test(String(s.codec || '').trim());
 // No music stations: drop stations tagged as music, unless they are also Quran, Islamic, nasheed, news or nature.
-const MUSIC_TAGS = /music|\bpop\b|rock|hits|jazz|dance|hip ?hop|\brap\b|rnb|r&b|top ?\d+|charts?|country|classical|electronic|edm|house|techno|reggae|oldies|love ?songs|bollywood|latin|blues|soul|funk|metal|lounge|disco|trance|\b[5-9]0s\b|\b00s\b|afrobeat|bongo|zouk|salsa|k-?pop|songs?|tizta|ትዝታ|хіт|хит|chill|موسيقى|اغاني|أغاني|ሙዚቃ/i;
+const MUSIC_TAGS = /music|\bpop\b|rock|hits|jazz|dance|hip ?hop|\brap\b|rnb|r&b|top ?\d+|charts?|country|classical|electronic|edm|house|techno|reggae|oldies|love ?songs|bollywood|latin|blues|soul|funk|metal|lounge|disco|trance|\b[5-9]0s\b|\b00s\b|afrobeat|bongo|zouk|salsa|k-?pop|songs?|tizta|ትዝታ|mezmur|መዝሙር|хіт|хит|chill|موسيقى|اغاني|أغاني|ሙዚቃ/i;
 const KEEP_TAGS = /quran|koran|islam|muslim|nasheed|nashid|anashid|madeeh|مديح|قرآن|القرآن|إسلام|اسلام/i;
 const isMusicStation = (s) => { const t = (s.tags || '') + ' ' + (s.name || ''); return MUSIC_TAGS.test(t) && !KEEP_TAGS.test(t); };
 const mapStation = (s) => ({

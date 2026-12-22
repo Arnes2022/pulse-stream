@@ -1079,3 +1079,6 @@ html, body { overflow-x: clip; }
 .feat-text b { font-size: 17px; line-height: 1.2; }
 .feat-text small { font-size: 12px; opacity: .75; }
 @media (min-width: 960px) { .feat-text b { font-size: 22px; } .feat-text small { font-size: 14px; } }
+/* Banner without the progress bar: text sits lower */
+.hs-text { bottom: 18px; }
+@media (min-width: 960px) { .hs-text { bottom: 28px; } }

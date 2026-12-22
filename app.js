@@ -1907,7 +1907,6 @@ function heroSlides() {
       <span class="hs-badge">${h.badge}</span>
       <span class="hs-text"><b>${esc(h.title)}</b><small>${esc(h.text)}</small></span></button>`).join('')}
     <button class="hs-pause" data-act="hero-pause" aria-label="Pause slideshow">${ICON.pause || '❚❚'}</button>
-    <div class="hs-foot"><div class="hs-bar"><i id="hsFill"></i></div><span id="hsCount">01 / ${String(HERO.length).padStart(2, '0')}</span></div>
     <div class="hs-dots">${HERO.map((_, i) => `<button class="${i === 0 ? 'on' : ''}" data-act="hero-go" data-i="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}</div>
   </section>`;
 }

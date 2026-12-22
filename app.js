@@ -1925,7 +1925,7 @@ async function heroFill() {
     const v = L[0]; if (!v) return;
     lists.heroVid = [v];
     heroSet('newnasheed', { img: `https://i.ytimg.com/vi/${v.vid}/maxresdefault.jpg`, title: v.title, text: v.channel + ' · ' + vidAgo(v.date), act: { 'data-act': 'video-play', 'data-list': 'heroVid', 'data-i': '0' } });
-    const im = $('#hs-newnasheed img'); if (im) im.onerror = () => { im.onerror = null; im.src = v.thumb; };
+    const im = $('#hs-newnasheed img'); if (im) { im.onerror = () => { im.onerror = null; im.src = v.thumb; }; im.onload = () => { if (im.naturalWidth <= 120) { im.onload = null; im.src = v.thumb; } }; }
   }).catch(() => {});
   // Newest podcast episode: from the shows you follow, or else from the Islamic picks
   try {
@@ -1982,7 +1982,7 @@ function featuredClip() {
   const v = FEATURED;
   lists.featured = [{ ...v, thumb: `https://i.ytimg.com/vi/${v.vid}/hqdefault.jpg`, group: 'islamic' }];
   return `<button class="feat-clip" data-act="video-play" data-list="featured" data-i="0" aria-label="Play ${esc(v.title)}">
-    <span class="feat-thumb"><img src="https://i.ytimg.com/vi/${v.vid}/maxresdefault.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${v.vid}/hqdefault.jpg'" alt="" loading="lazy"><span class="vplay">${ICON.play}</span></span>
+    <span class="feat-thumb"><img src="https://i.ytimg.com/vi/${v.vid}/maxresdefault.jpg" onload="if(this.naturalWidth<=120)this.src='https://i.ytimg.com/vi/${v.vid}/hqdefault.jpg'" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${v.vid}/hqdefault.jpg'" alt=""><span class="vplay">${ICON.play}</span></span>
     <span class="feat-text"><i>Favourite clip · المقطع المفضل</i><b>${esc(v.title)}</b><small>${esc(v.sub)}</small></span></button>`;
 }
 const PCATS = [

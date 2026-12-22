@@ -1574,7 +1574,7 @@ function playVideo(v) {
   if (!P.paused()) P.pause();
   openSheet(v.title, `<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.vid)}?autoplay=1&rel=0&modestbranding=1&playsinline=1" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
     <p class="item-sub" style="margin:10px 0">${esc(v.channel)} · ${vidAgo(v.date)}</p>
-    <a class="btn" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.vid)}" target="_blank" rel="noopener">Open in YouTube</a>`);
+    <a class="btn" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.vid)}" target="_blank" rel="noopener">Open in YouTube</a>`, (w) => w.classList.add('video-wrap'));
 }
 async function renderVideos() {
   const grp = state.videoGroup || 'islamic';

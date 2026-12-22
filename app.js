@@ -207,7 +207,6 @@ const RADIO_CATS = [
   { label: 'Islamic & Quran', extra: true, q: [{ tag: 'quran' }, { tag: 'islam' }, { tag: 'islamic' }, { tag: 'koran' }, { tag: 'quran radio' }, { tag: 'nasheed' }, { tag: 'القرآن الكريم' }, { name: 'quran' }] },
   { label: 'Ethiopia', q: [{ countrycode: 'ET' }, { language: 'amharic' }, { language: 'oromo' }, { language: 'tigrinya' }, { tag: 'ethiopia' }, { tag: 'amharic' }] },
   { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
-  { label: 'Sudan nasheed', q: [{ name: 'مديح' }, { name: 'التجانية', countrycode: 'SD' }, { name: 'أهل الصفا', countrycode: 'SD' }, { name: 'السيادة', countrycode: 'SD' }] },
   { label: 'Arabic', q: [{ language: 'arabic' }], keep: (s) => KEEP_TAGS.test(s.tags + ' ' + s.title) || /إذاعة|اذاعة|news|أخبار|اخبار/i.test(s.title + ' ' + s.tags) },
   { label: 'Nature sounds', q: [{ tag: 'nature' }, { tag: 'nature sounds' }, { tag: 'rain' }, { tag: 'relaxation' }], keep: (s) => /nature|\brain\b|ocean|forest|bird|thunder/i.test(s.title + ' ' + s.tags) && !/chill|relax|хіт|hits|music|lounge|ukraine/i.test(s.title + ' ' + s.tags) },
 ];

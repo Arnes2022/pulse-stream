@@ -206,7 +206,6 @@ ISLAMIC_CATS.forEach((c) => POD_CATS.push({ ...c, sub: true, parent: 0 }));
 const RADIO_CATS = [
   { label: 'Islamic & Quran', extra: true, q: [{ tag: 'quran' }, { tag: 'islam' }, { tag: 'islamic' }, { tag: 'koran' }, { tag: 'quran radio' }, { tag: 'nasheed' }, { tag: 'القرآن الكريم' }, { name: 'quran' }] },
   { label: 'Ethiopia', q: [{ countrycode: 'ET' }, { language: 'amharic' }, { language: 'oromo' }, { language: 'tigrinya' }, { tag: 'ethiopia' }, { tag: 'amharic' }] },
-  { label: 'International', q: [{}] },
   { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
   { label: 'Sudan nasheed', q: [{ name: 'مديح' }, { name: 'التجانية', countrycode: 'SD' }, { name: 'أهل الصفا', countrycode: 'SD' }, { name: 'السيادة', countrycode: 'SD' }] },
   { label: 'Arabic', q: [{ language: 'arabic' }] },
@@ -272,9 +271,12 @@ async function pickedShows(ids) {
 // The same show listed twice (same feed, or same name and host): keep the one with more episodes.
 const showKey = (x) => (x.feedUrl ? 'f:' + x.feedUrl.replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase() : '') ;
 const showNameKey = (x) => 'n:' + normT(x.title) + '|' + normT(String(x.author || '').replace(/\bpodcasts?\b/gi, ''));
+// No music podcasts anywhere in the app.
+const isMusicShow = (x) => /\bmusic\b/i.test((x.genres || [x.genre || '']).join(' ')) && !x.picked;
 function dedupeShows(list) {
   const seen = new Map(), out = [];
   for (const x of list) {
+    if (isMusicShow(x)) continue;
     const keys = [showKey(x), showNameKey(x)].filter((k) => k && k.length > 3);
     const hit = keys.map((k) => seen.get(k)).find((v) => v !== undefined);
     if (hit !== undefined) { if ((x.episodes || 0) > (out[hit].episodes || 0) && !out[hit].picked) out[hit] = x; keys.forEach((k) => seen.set(k, hit)); continue; }
@@ -443,6 +445,10 @@ async function radioSearch(params) {
 }
 // Only stations a phone browser can play: a secure (https) stream in MP3 or AAC.
 const playableStation = (s) => /^https:/i.test(s.url_resolved || '') && !+s.hls && /^(mp3|aac|aac\+|mpeg|unknown|)$/i.test(String(s.codec || '').trim());
+// No music stations: drop stations tagged as music, unless they are also Quran, Islamic, nasheed, news or nature.
+const MUSIC_TAGS = /music|\bpop\b|rock|hits|jazz|dance|hip ?hop|\brap\b|rnb|r&b|top ?\d+|charts?|country|classical|electronic|edm|house|techno|reggae|oldies|love ?songs|bollywood|latin|blues|soul|funk|metal|lounge|disco|trance|\b[5-9]0s\b|\b00s\b|afrobeat|bongo|zouk|salsa|k-?pop|songs?|موسيقى|اغاني|أغاني|ሙዚቃ/i;
+const KEEP_TAGS = /quran|koran|islam|muslim|nasheed|nashid|anashid|madeeh|مديح|قرآن|القرآن|إسلام|اسلام|news|talk|nature|rain|ocean|forest/i;
+const isMusicStation = (s) => { const t = (s.tags || '') + ' ' + (s.name || ''); return MUSIC_TAGS.test(t) && !KEEP_TAGS.test(t); };
 const mapStation = (s) => ({
   id: 'radio-' + s.stationuuid, kind: 'radio', live: true, title: (s.name || 'Radio').trim(),
   artist: [s.country, (s.tags || '').split(',').filter(Boolean).slice(0, 2).join(', ')].filter(Boolean).join(' · ') || 'Live radio',
@@ -453,7 +459,7 @@ async function radioMany(queries) {
   const runs = await Promise.allSettled(queries.map((q) => radioSearch(q)));
   if (runs.every((r) => r.status === 'rejected')) throw new Error('offline');
   const seen = new Map();
-  runs.forEach((r) => r.status === 'fulfilled' && r.value.forEach((s) => { if (playableStation(s) && !seen.has(s.stationuuid)) seen.set(s.stationuuid, s); }));
+  runs.forEach((r) => r.status === 'fulfilled' && r.value.forEach((s) => { if (playableStation(s) && !isMusicStation(s) && !seen.has(s.stationuuid)) seen.set(s.stationuuid, s); }));
   // Drop near-duplicates that share a stream address, keep the most listened first.
   const byUrl = new Map();
   [...seen.values()].sort((a, b) => (b.clickcount || 0) - (a.clickcount || 0)).forEach((s) => { const k = s.url_resolved.replace(/[?#].*$/, ''); if (!byUrl.has(k)) byUrl.set(k, s); });

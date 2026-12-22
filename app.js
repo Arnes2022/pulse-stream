@@ -209,7 +209,7 @@ const RADIO_CATS = [
   { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
   { label: 'Sudan nasheed', q: [{ name: 'مديح' }, { name: 'التجانية', countrycode: 'SD' }, { name: 'أهل الصفا', countrycode: 'SD' }, { name: 'السيادة', countrycode: 'SD' }] },
   { label: 'Arabic', q: [{ language: 'arabic' }], keep: (s) => KEEP_TAGS.test(s.tags + ' ' + s.title) || /إذاعة|اذاعة|news|أخبار|اخبار/i.test(s.title + ' ' + s.tags) },
-  { label: 'Nature sounds', q: [{ tag: 'nature' }, { tag: 'nature sounds' }, { tag: 'rain' }, { tag: 'relaxation' }], keep: (s) => /nature|rain|ocean|forest|bird|wave|river|thunder/i.test(s.title + ' ' + s.tags) && !MUSIC_TAGS.test(s.title) },
+  { label: 'Nature sounds', q: [{ tag: 'nature' }, { tag: 'nature sounds' }, { tag: 'rain' }, { tag: 'relaxation' }], keep: (s) => /nature|\brain\b|ocean|forest|bird|thunder/i.test(s.title + ' ' + s.tags) && !/chill|relax|хіт|hits|music|lounge|ukraine/i.test(s.title + ' ' + s.tags) },
 ];
 const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--red)', 'var(--pink)', 'var(--grey)'];
 
@@ -446,7 +446,7 @@ async function radioSearch(params) {
 // Only stations a phone browser can play: a secure (https) stream in MP3 or AAC.
 const playableStation = (s) => /^https:/i.test(s.url_resolved || '') && !+s.hls && /^(mp3|aac|aac\+|mpeg|unknown|)$/i.test(String(s.codec || '').trim());
 // No music stations: drop stations tagged as music, unless they are also Quran, Islamic, nasheed, news or nature.
-const MUSIC_TAGS = /music|\bpop\b|rock|hits|jazz|dance|hip ?hop|\brap\b|rnb|r&b|top ?\d+|charts?|country|classical|electronic|edm|house|techno|reggae|oldies|love ?songs|bollywood|latin|blues|soul|funk|metal|lounge|disco|trance|\b[5-9]0s\b|\b00s\b|afrobeat|bongo|zouk|salsa|k-?pop|songs?|موسيقى|اغاني|أغاني|ሙዚቃ/i;
+const MUSIC_TAGS = /music|\bpop\b|rock|hits|jazz|dance|hip ?hop|\brap\b|rnb|r&b|top ?\d+|charts?|country|classical|electronic|edm|house|techno|reggae|oldies|love ?songs|bollywood|latin|blues|soul|funk|metal|lounge|disco|trance|\b[5-9]0s\b|\b00s\b|afrobeat|bongo|zouk|salsa|k-?pop|songs?|tizta|ትዝታ|хіт|хит|chill|موسيقى|اغاني|أغاني|ሙዚቃ/i;
 const KEEP_TAGS = /quran|koran|islam|muslim|nasheed|nashid|anashid|madeeh|مديح|قرآن|القرآن|إسلام|اسلام/i;
 const isMusicStation = (s) => { const t = (s.tags || '') + ' ' + (s.name || ''); return MUSIC_TAGS.test(t) && !KEEP_TAGS.test(t); };
 const mapStation = (s) => ({

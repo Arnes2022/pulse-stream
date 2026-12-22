@@ -226,6 +226,10 @@ const state = {
   token: load('token', ''), me: load('me', null), accTab: 'feed', authMode: 'signin', profile: null, profileTab: 'activity',
   artist: null, artistTab: 'music', artistAlbum: null, artistsFollowed: load('artists', []), plays: load('plays', {}), artistPlays: load('artistPlays', {}),
 };
+// Music was removed from the app: drop old songs from history, "continue listening" and playlists.
+state.history = state.history.filter((t) => t.kind !== 'song');
+Object.keys(state.progress).forEach((k) => { if (state.progress[k]?.track?.kind === 'song') delete state.progress[k]; });
+state.playlists.forEach((pl) => { if (Array.isArray(pl.tracks)) pl.tracks = pl.tracks.filter((t) => t.kind !== 'song'); });
 const lists = {};      // named track lists for click-to-play
 const cache = new Map();
 
@@ -632,7 +636,7 @@ function playIndex(i) {
   if (state.view === 'now') renderNow(); else refreshPlayingMarks();
 }
 function toggle() {
-  if (!current()) { setQueue([DEMO], 0); return; }
+  if (!current()) { toast('Pick a nasheed, podcast, Quran or radio station to play'); return; }
   if (P.paused()) Promise.resolve(P.play()).catch(() => {}); else P.pause();
 }
 // After an episode finishes: the next unplayed episode in time order (the next part of a series),
@@ -942,7 +946,7 @@ const DB = {
   clear: (store = 'files') => DB.run(store, 'readwrite', (st) => st.clear()),
 };
 const fileTrack = (r) => ({ id: r.id, kind: 'file', title: r.title, artist: r.artist, album: r.album || '', track: r.track || 0, year: r.year || '', genre: r.genre || '',
-  cat: r.cat || 'music', art: r.coverBlob ? URL.createObjectURL(r.coverBlob) : (r.coverUrl || ''), duration: r.duration || 0, preview: false, scanned: r.scanned || 0, added: r.added || 0,
+  cat: r.cat === 'talk' && !r.catManual && PODCAST_RE.test([r.title, r.album, r.genre, r.fileName].join(' ')) ? 'podcast' : (r.cat || 'music'), art: r.coverBlob ? URL.createObjectURL(r.coverBlob) : (r.coverUrl || ''), duration: r.duration || 0, preview: false, scanned: r.scanned || 0, added: r.added || 0,
   remote: !r.blob, driveId: r.driveId || '', coverId: r.coverId || '',
   src: r.blob ? URL.createObjectURL(r.blob) : '' });
 async function loadSavedFiles() {
@@ -988,10 +992,12 @@ const blobDuration = (blob) => new Promise((res) => {
 const TALK_RE = /\b(lecture|lectures|khutba|khutbah|jumu?'?ah? khutbah|tafsir|tafseer|dars|duroos|bayan|sermon|talk|podcast|episode|ep\.? ?\d|part \d|pt\.? ?\d|session|class|halaqa|halaqah|seerah|sirah|series|reminder|q ?& ?a|muhadara|audiobook|chapter)\b|محاضرة|درس|خطبة|تفسير|ሙሐደራ|ደርስ|ኹጥባ|ተፍሲር/i;
 const QURAN_RE = /\b(quran|qur'an|koran|surah|surat|sura|juz|tilawa|tilawah|recitation|murattal|mujawwad)\b|القرآن|قرآن|سورة|سورة|تلاوة|ቁርኣን|ቁርዓን|ሱረቱ/i;
 const MUSIC_GENRE = /pop|rock|hip.?hop|rap|r&b|soul|jazz|blues|country|electronic|dance|reggae|classical|folk|world|latin|afro|nasheed|anasheed|soundtrack|instrumental|ethiopian|amharic|music/i;
+const PODCAST_RE = /\b(podcast|episode|ep\.? ?\d+)\b|بودكاست|ፖድካስት/i;
 const TALK_GENRE = /speech|spoken|podcast|lecture|talk|audiobook|religio|islam|sermon|education/i;
 function classify(m, dur) {
   const text = [m.title, m.album, m.artist, m.genre, m.fileName].join(' ');
   if (QURAN_RE.test(text) && !/nasheed|anasheed/i.test(text)) return 'quran';
+  if (PODCAST_RE.test(text) || /podcast/i.test(m.genre || '')) return 'podcast';
   if (TALK_GENRE.test(m.genre || '') && !/nasheed/i.test(m.genre || '')) return 'talk';
   if (TALK_RE.test(text)) return 'talk';
   if (MUSIC_GENRE.test(m.genre || '')) return 'music';
@@ -1032,7 +1038,7 @@ async function recognizeFiles(ids) {
         if (sn && (!m.title || /^\s*\d{1,3}\s*$/.test(m.title) || surahNumber(m.title))) { m.title = surahTitle(sn); m.track = sn; m.surah = sn; }
         const dur = rec.duration || await blobDuration(rec.blob);
         const cat = rec.catManual ? rec.cat : classify(sn && !m.genre ? { ...m, genre: 'surah' } : m, dur);
-        if (cat === 'talk' && !m.album) {   // "Patience Series Part 2" → series "Patience Series", number 2
+        if ((cat === 'talk' || cat === 'podcast') && !m.album) {   // "Patience Series Part 2" → series "Patience Series", number 2
           const sm = m.title.match(/^(.{3,}?)\s*[-:,–]?\s*(?:part|pt\.?|episode|ep\.?|lecture|session|class|dars|day|vol\.?|volume)\s*(\d{1,3})\b/i);
           if (sm) { m.album = sm[1].trim(); m.track = m.track || +sm[2]; }
         }
@@ -2505,18 +2511,16 @@ function renderLibrary() {
   const dls = [...state.downloads.values()].sort((a, b) => (b.added || 0) - (a.added || 0));
   lists.downloads = dls.map((d) => d.track);
   const total = dls.reduce((a, d) => a + (d.size || 0), 0);
-  lists.files = [DEMO, ...state.files];
+  lists.files = [...state.files];
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">My library</h1>
-      <button class="round" data-act="add-files" aria-label="Add music files from this device">${ICON.plus}</button></div>
+      <button class="round" data-act="add-files" aria-label="Add files from this device">${ICON.plus}</button></div>
     <div class="liked-row">
-      <button class="liked-tile" data-act="pl-open" data-id="liked-songs">${likedCover('songs')}<span><b>Liked Songs</b><small>${likedSongs().length} song${likedSongs().length === 1 ? '' : 's'}</small></span></button>
       <button class="liked-tile" data-act="pl-open" data-id="liked-eps">${likedCover('episodes')}<span><b>Liked Episodes</b><small>${likedEpisodes().length} episode${likedEpisodes().length === 1 ? '' : 's'}</small></span></button>
     </div>
     ${myFilesBlock()}
-    ${state.artistsFollowed.length ? `${section(`Artists you follow · ${state.artistsFollowed.length}`)}<div class="row">${state.artistsFollowed.map(artistBubble).join('')}</div>` : ''}
     <div class="sec-head"><h2 class="eyebrow">My playlists</h2><button class="more" data-act="pl-new">${ICON.plus} New playlist</button></div>
-    ${state.playlists.length ? `<div class="row">${state.playlists.map(plTile).join('')}</div>` : '<div class="empty">Make collections of songs, recitations, episodes and stations. Tap ⋯ next to anything, or “Add to playlist” in the player.</div>'}
+    ${state.playlists.length ? `<div class="row">${state.playlists.map(plTile).join('')}</div>` : '<div class="empty">Make collections of recitations, episodes and stations. Tap ⋯ next to anything, or “Add to playlist” in the player.</div>'}
     ${state.history.length ? `${section('Recently played')}<div class="list">${(lists.history = state.history).slice(0, 8).map((t, i) => t.kind === 'radio' ? stationRow(t, 'history', i) : itemRow(t, 'history', i)).join('')}</div>` : ''}
     ${prog.length ? `${section('Continue listening')}<div class="list">${prog.slice(0, 10).map(([id, p], i) => itemRow({ ...p.track, title: p.track.title }, 'progress', i, { extra: `<span class="left">${fmt(p.d - p.t)} left</span>` })).join('')}</div>` : ''}
     ${section(`Downloaded episodes${dls.length ? ' · ' + mb(total) : ''}`)}
@@ -2715,7 +2719,7 @@ function fileDuplicates() {
 }
 function fileGroups(kind) {
   const dup = new Set(fileDuplicates().map((f) => f.id));
-  const F = state.files.filter((f) => !dup.has(f.id)).filter((f) => kind === 'albums' || kind === 'artists' || kind === 'songs' ? f.cat === 'music' : kind === 'talks' ? f.cat === 'talk' : f.cat === 'quran');
+  const F = state.files.filter((f) => !dup.has(f.id)).filter((f) => kind === 'albums' || kind === 'artists' || kind === 'songs' ? f.cat === 'music' : kind === 'talks' ? f.cat === 'talk' : kind === 'podcasts' ? f.cat === 'podcast' : f.cat === 'quran');
   const map = new Map();
   const add = (key, name, sub, f) => { if (!map.has(key)) map.set(key, { key, name, sub, items: [], art: '' }); const g = map.get(key); g.items.push(f); if (!g.art && f.art) g.art = f.art; };
   F.forEach((f) => {
@@ -2724,13 +2728,13 @@ function fileGroups(kind) {
     else {   // artists, Quran reciters and speakers: merge spellings of the same person
       const sp = kind === 'artists' ? { name: artist, series: f.album } : splitSpeaker(f.artist, f.album);
       const k = speakerKey(sp.name) || 'unknown';
-      add((kind === 'talks' ? 'sp:' : 'ar:') + k, sp.name || (kind === 'talks' ? 'Unknown speaker' : 'Unknown'), '', sp.series !== f.album ? { ...f, album: sp.series } : f);
-      const g = map.get((kind === 'talks' ? 'sp:' : 'ar:') + k); (g.names ||= []).push(sp.name);
+      add((kind === 'talks' || kind === 'podcasts' ? 'sp:' : 'ar:') + k, sp.name || (kind === 'talks' || kind === 'podcasts' ? 'Unknown speaker' : 'Unknown'), '', sp.series !== f.album ? { ...f, album: sp.series } : f);
+      const g = map.get((kind === 'talks' || kind === 'podcasts' ? 'sp:' : 'ar:') + k); (g.names ||= []).push(sp.name);
     }
   });
   // Show each merged person under the spelling used most (the fuller one on a tie).
   map.forEach((g) => { const nm = (g.names || []).map((n) => String(n || '').trim()).filter((n) => /[\p{L}\p{N}]/u.test(n)); g.names = nm; if (!nm.length) g.name = g.name && /[\p{L}\p{N}]/u.test(g.name) ? g.name : (kind === 'talks' ? 'Unknown speaker' : 'Unknown'); if (nm.length) { const c = new Map(); g.names.forEach((n) => c.set(n, (c.get(n) || 0) + 1)); g.name = [...c.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0]; } });
-  return [...map.values()].map((g) => ({ ...g, items: g.items.sort(kind === 'talks' ? (a, b) => coll.compare(a.album || '', b.album || '') || byOrder(a, b) : byOrder) })).sort((a, b) => coll.compare(a.name.replace(HONOR, ''), b.name.replace(HONOR, '')));
+  return [...map.values()].map((g) => ({ ...g, items: g.items.sort(kind === 'talks' || kind === 'podcasts' ? (a, b) => coll.compare(a.album || '', b.album || '') || byOrder(a, b) : byOrder) })).sort((a, b) => coll.compare(a.name.replace(HONOR, ''), b.name.replace(HONOR, '')));
 }
 // Covers are rounded squares. Without a picture: a two-letter monogram on a colour gradient, with a small mark for the kind.
 function monogram(name) {
@@ -2746,7 +2750,7 @@ function smokeStyle(name) {
   return `--a:${a};--b:${b};--c:${c};--x1:${15 + Math.round(r(4) * 30)}%;--y1:${20 + Math.round(r(12) * 30)}%;--x2:${55 + Math.round(r(20) * 30)}%;--y2:${25 + Math.round(r(24) * 40)}%`;
 }
 function mediaCard(g, kind, act, i, sub) {
-  const icon = kind === 'talks' ? ICON.mic : kind === 'quran' ? ICON.moon : kind === 'episodes' ? ICON.download : ICON.music;
+  const icon = kind === 'talks' || kind === 'podcasts' ? ICON.mic : kind === 'quran' ? ICON.moon : kind === 'episodes' ? ICON.download : ICON.music;
   return `<button class="mcard" data-act="${act}" data-i="${i}">
     <span class="mcard-bg ${g.art ? 'photo' : 'smoke'}" style="${g.art ? '' : smokeStyle(g.name)}">${g.art ? `<img src="${esc(g.art)}" alt="" loading="lazy">` : ''}</span>
     <span class="mcard-kind">${icon}</span>
@@ -2761,25 +2765,25 @@ function mediaHero(g, kind, label, sub, back, actions) {
 function groupCover(g, kind = '') {
   if (g.art) return `<img class="fg-cover" src="${esc(g.art)}" alt="" loading="lazy">`;
   const hue = [...g.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-  const mark = kind === 'talks' ? ICON.mic : kind === 'quran' ? ICON.moon : ICON.music;
+  const mark = kind === 'talks' || kind === 'podcasts' ? ICON.mic : kind === 'quran' ? ICON.moon : ICON.music;
   return `<span class="fg-cover fg-ph" style="--h:${hue}"><b>${esc(monogram(g.name))}</b><i>${mark}</i></span>`;
 }
 function myFilesBlock() {
-  const counts = { albums: state.files.filter((f) => f.cat === 'music').length, talks: state.files.filter((f) => f.cat === 'talk').length, quran: state.files.filter((f) => f.cat === 'quran').length };
-  const tabs = [['albums', 'Albums', counts.albums], ['artists', 'Artists', counts.albums], ['songs', 'Songs', counts.albums], ['talks', 'Lectures & podcasts', counts.talks], ['quran', 'Quran', counts.quran]].filter((x) => x[2] || (x[0] === 'albums' && !counts.talks && !counts.quran));
-  if (!tabs.some((x) => x[0] === state.fileTab)) state.fileTab = counts.albums ? 'albums' : counts.talks ? 'talks' : counts.quran ? 'quran' : 'albums';
+  const counts = { albums: state.files.filter((f) => f.cat === 'music').length, talks: state.files.filter((f) => f.cat === 'talk').length, podcasts: state.files.filter((f) => f.cat === 'podcast').length, quran: state.files.filter((f) => f.cat === 'quran').length };
+  const tabs = [['albums', 'Albums', counts.albums], ['artists', 'Artists', counts.albums], ['songs', 'Nasheed', counts.albums], ['talks', 'Lectures', counts.talks], ['podcasts', 'Podcasts', counts.podcasts], ['quran', 'Quran', counts.quran]].filter((x) => x[2] || (x[0] === 'albums' && !counts.talks && !counts.podcasts && !counts.quran));
+  if (!tabs.some((x) => x[0] === state.fileTab)) state.fileTab = counts.albums ? 'albums' : counts.talks ? 'talks' : counts.podcasts ? 'podcasts' : counts.quran ? 'quran' : 'albums';
   const t = state.fileTab;
   let body = '';
   if (!state.files.length) {
-    lists.files = [DEMO];
-    body = `<div class="list">${itemRow(DEMO, 'files', 0)}</div><div class="empty">Add songs, lectures or Quran recitations from your phone. Pulse Stream reads their names, albums and pictures and sorts them for you.</div>`;
+    lists.files = [];
+    body = `<div class="empty">Add lectures, Quran recitations or nasheeds from your phone. Pulse Stream reads their names, albums and pictures and sorts them for you.</div>`;
   } else if (t === 'songs') {
     const dupIds = new Set(fileDuplicates().map((f) => f.id));
     lists.files = state.files.filter((f) => f.cat === 'music' && !dupIds.has(f.id)).sort((a, b) => coll.compare(a.artist, b.artist) || coll.compare(a.album, b.album) || byOrder(a, b));
     body = `<div class="list">${lists.files.map((f, i) => itemRow(f, 'files', i)).join('')}</div>`;
   } else {
     const G = fileGroups(t); lists.fileGroups = G;
-    body = G.length ? `<div class="mcard-grid">${G.map((g, i) => mediaCard(g, t, 'fg-open', i, `${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}`)).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
+    body = G.length ? `<div class="mcard-grid">${G.map((g, i) => mediaCard(g, t, 'fg-open', i, `${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'podcasts' ? 'episode' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}`)).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
   }
   return `<div class="sec-head"><h2 class="eyebrow">${gdOn() ? 'My files' : 'On this phone'} · ${state.files.length}</h2><button class="more" data-act="add-files">${ICON.plus} Add files</button></div>
     ${gdriveBar()}
@@ -2808,7 +2812,7 @@ function renderFileGroup() {
   const fg = state.fileGroup;
   const G = fileGroups(fg.tab), g = G.find((x) => x.key === fg.key);
   if (!g) { state.fileGroup = null; return renderLibrary(); }
-  const talk = fg.tab === 'talks';
+  const talk = fg.tab === 'talks' || fg.tab === 'podcasts';
   lists.fgItems = g.items;
   let rows = '';
   if (talk || fg.tab === 'artists') {   // sections by series / album
@@ -2831,7 +2835,7 @@ function editAllFiles(items, tab) {
     <p class="muted" style="margin:0 0 10px">Changes every file here. Leave a box empty to keep what each file has.</p>
     <label class="field-label">${who}<input class="field" name="artist" value="${esc(one('artist'))}" maxlength="120" placeholder="Keep as it is"></label>
     <label class="field-label">${tab === 'albums' || tab === 'artists' ? 'Album' : 'Series'}<input class="field" name="album" value="${esc(one('album'))}" maxlength="160" placeholder="Keep as it is"></label>
-    <label class="field-label">Put them in<select class="field" name="cat"><option value="">Keep as it is</option><option value="music">Music</option><option value="talk">Lectures & podcasts</option><option value="quran">Quran</option></select></label>
+    <label class="field-label">Put them in<select class="field" name="cat"><option value="">Keep as it is</option><option value="music">Nasheed</option><option value="talk">Lectures</option><option value="podcast">Podcasts</option><option value="quran">Quran</option></select></label>
     <label class="check-row"><input type="checkbox" name="surah" checked> Name numbered files after their surah (001 → Al-Fatiha)</label>
     <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-solid" type="submit">Save all</button></div></form>`);
   $('#allForm').addEventListener('submit', async (e) => {
@@ -2852,7 +2856,7 @@ function editAllFiles(items, tab) {
     }
     closeSheet(); toast(`Saved ${n} file${n === 1 ? '' : 's'}`); gdriveSoon();
     // Reopen the group these files are in now (its name or section may have changed).
-    const tabNow = cat ? (cat === 'talk' ? 'talks' : cat === 'quran' ? 'quran' : (tab === 'artists' ? 'artists' : 'albums')) : tab;
+    const tabNow = cat ? (cat === 'talk' ? 'talks' : cat === 'podcast' ? 'podcasts' : cat === 'quran' ? 'quran' : (tab === 'artists' ? 'artists' : 'albums')) : tab;
     const g2 = fileGroups(tabNow).find((g) => g.items.some((x) => x.id === items[0].id));
     state.fileTab = tabNow; state.fileGroup = g2 ? { tab: tabNow, key: g2.key } : null;
     renderLibrary();
@@ -2866,7 +2870,7 @@ function fileMenu(f) {
     <label class="field-label">${f.cat === 'music' ? 'Artist' : f.cat === 'quran' ? 'Reciter' : 'Speaker'}<input class="field" name="artist" value="${esc(f.artist)}" maxlength="120"></label>
     <label class="field-label">${f.cat === 'music' ? 'Album' : 'Series'}<input class="field" name="album" value="${esc(f.album)}" maxlength="160"></label>
     <label class="field-label">Number in ${f.cat === 'music' ? 'album' : 'series'}<input class="field" name="track" type="number" min="0" max="999" value="${f.track || ''}"></label>
-    <label class="field-label">Put it in<select class="field" name="cat"><option value="music" ${f.cat === 'music' ? 'selected' : ''}>Music</option><option value="talk" ${f.cat === 'talk' ? 'selected' : ''}>Lectures & podcasts</option><option value="quran" ${f.cat === 'quran' ? 'selected' : ''}>Quran</option></select></label>
+    <label class="field-label">Put it in<select class="field" name="cat"><option value="music" ${f.cat === 'music' ? 'selected' : ''}>Nasheed</option><option value="talk" ${f.cat === 'talk' ? 'selected' : ''}>Lectures</option><option value="podcast" ${f.cat === 'podcast' ? 'selected' : ''}>Podcasts</option><option value="quran" ${f.cat === 'quran' ? 'selected' : ''}>Quran</option></select></label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn btn-solid" type="submit">Save</button><button class="btn" type="button" data-act="file-rescan">${ICON.sparkle} Recognise again</button><button class="btn danger-btn" type="button" data-act="file-remove" data-id="${esc(f.id)}">${ICON.trash} Remove</button></div></form>`);
   $('#fileForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2886,8 +2890,7 @@ function renderNow() {
   if (!t) {
     lists.demo = [DEMO];
     main.innerHTML = `<div class="header"><h1 class="h-wide">Now playing</h1></div>
-      <div class="empty" style="margin-top:20px">Nothing is playing yet. Pick a song, podcast or radio station, or try the built-in demo, which has synced lyrics.</div>
-      <button class="btn btn-solid" data-act="play" data-list="demo" data-i="0">${ICON.play} Play demo</button>`;
+      <div class="empty" style="margin-top:20px">Nothing is playing yet. Pick a nasheed, podcast, Quran recitation or radio station.</div>`;
     return;
   }
   const playing = !P.paused();
@@ -3778,7 +3781,6 @@ document.addEventListener('click', (e) => {
     case 'repeat': state.repeat = { off: 'all', all: 'one', one: 'off' }[state.repeat]; save('repeat', state.repeat); renderNow(); toast('Repeat: ' + state.repeat); break;
     case 'back': if (history.length > 1) history.back(); else go(state.openPlaylist ? 'library' : state.islamSub ? 'islam' : 'home'); break;
     case 'goto': go(el.dataset.view); break;
-    case 'demo': setQueue([DEMO], 0); break;
     case 'add-files': $('#fileInput').click(); break;
     case 'fg-tab': state.fileTab = el.dataset.tab; renderLibrary(); break;
     case 'fg-open': { const g = lists.fileGroups?.[i]; if (g) { state.fileGroup = { tab: state.fileTab, key: g.key }; renderLibrary(); window.scrollTo?.(0, 0); main.scrollTop = 0; } break; }

@@ -947,7 +947,7 @@ const DB = {
 };
 const fileTrack = (r) => ({ id: r.id, kind: 'file', title: r.title, artist: r.artist, album: r.album || '', track: r.track || 0, year: r.year || '', genre: r.genre || '',
   cat: r.cat === 'talk' && !r.catManual && PODCAST_RE.test([r.title, r.album, r.genre, r.fileName].join(' ')) ? 'podcast' : (r.cat || 'music'), art: r.coverBlob ? URL.createObjectURL(r.coverBlob) : (r.coverUrl || ''), duration: r.duration || 0, preview: false, scanned: r.scanned || 0, added: r.added || 0,
-  remote: !r.blob, driveId: r.driveId || '', coverId: r.coverId || '',
+  remote: !r.blob, driveId: r.driveId || '', coverId: r.coverId || '', fileName: r.fileName || '', catManual: !!r.catManual,
   src: r.blob ? URL.createObjectURL(r.blob) : '' });
 async function loadSavedFiles() {
   try {
@@ -2768,28 +2768,35 @@ function groupCover(g, kind = '') {
   const mark = kind === 'talks' || kind === 'podcasts' ? ICON.mic : kind === 'quran' ? ICON.moon : ICON.music;
   return `<span class="fg-cover fg-ph" style="--h:${hue}"><b>${esc(monogram(g.name))}</b><i>${mark}</i></span>`;
 }
+// Your own files that are nasheeds. Other music files are kept out of sight (and can be removed).
+const NASHEED_WORDS = /nasheed|nashe?id|anashe?e?d|menzuma|manzuma|neshida|nashida|madeeh|madih|madh|qasida|qaseeda|ilahi|salawat|salawaat|mawlid|burda|tala.?al.?badru|maher zain|sami yusuf|mishary|alafasy|humood|mesut kurtis|muqit|harris j|raef|zain bhikha|bukhatir|nadeem|siedd|omar esa|muad|raya abba|raayyaa|abbaa maccaa|neshida|نشيد|أناشيد|اناشيد|مديح|قصيدة|ابتهال|صلوات|مولد|መንዙማ|ነሺዳ|ነሽዳ|መዲህ|ሰለዋት|ኢስላም|አላህ|ረሱል|ነቢ/i;
+const isNasheedFile = (f) => f.cat === 'music' && (f.catManual || NASHEED_WORDS.test([f.title, f.artist, f.album, f.genre, f.fileName].join(' ')) || /[\u0600-\u06FF]/.test(f.title + ' ' + f.artist));
+const hiddenMusic = () => state.files.filter((f) => f.cat === 'music' && !isNasheedFile(f));
 function myFilesBlock() {
-  const counts = { albums: state.files.filter((f) => f.cat === 'music').length, talks: state.files.filter((f) => f.cat === 'talk').length, podcasts: state.files.filter((f) => f.cat === 'podcast').length, quran: state.files.filter((f) => f.cat === 'quran').length };
-  const tabs = [['albums', 'Albums', counts.albums], ['artists', 'Artists', counts.albums], ['songs', 'Nasheed', counts.albums], ['talks', 'Lectures', counts.talks], ['podcasts', 'Podcasts', counts.podcasts], ['quran', 'Quran', counts.quran]].filter((x) => x[2] || (x[0] === 'albums' && !counts.talks && !counts.podcasts && !counts.quran));
-  if (!tabs.some((x) => x[0] === state.fileTab)) state.fileTab = counts.albums ? 'albums' : counts.talks ? 'talks' : counts.podcasts ? 'podcasts' : counts.quran ? 'quran' : 'albums';
+  const counts = { songs: state.files.filter(isNasheedFile).length, talks: state.files.filter((f) => f.cat === 'talk').length, podcasts: state.files.filter((f) => f.cat === 'podcast').length, quran: state.files.filter((f) => f.cat === 'quran').length };
+  const tabs = [['songs', 'Nasheed', counts.songs], ['talks', 'Lectures', counts.talks], ['podcasts', 'Podcasts', counts.podcasts], ['quran', 'Quran', counts.quran]];
+  if (!tabs.some((x) => x[0] === state.fileTab)) state.fileTab = counts.talks ? 'talks' : counts.songs ? 'songs' : counts.podcasts ? 'podcasts' : counts.quran ? 'quran' : 'talks';
   const t = state.fileTab;
+  const hid = hiddenMusic().length;
   let body = '';
   if (!state.files.length) {
     lists.files = [];
-    body = `<div class="empty">Add lectures, Quran recitations or nasheeds from your phone. Pulse Stream reads their names, albums and pictures and sorts them for you.</div>`;
+    body = `<div class="empty">Add lectures, Quran recitations, podcasts or nasheeds from your phone. Pulse Stream reads their names and sorts them for you.</div>`;
   } else if (t === 'songs') {
     const dupIds = new Set(fileDuplicates().map((f) => f.id));
-    lists.files = state.files.filter((f) => f.cat === 'music' && !dupIds.has(f.id)).sort((a, b) => coll.compare(a.artist, b.artist) || coll.compare(a.album, b.album) || byOrder(a, b));
-    body = `<div class="list">${lists.files.map((f, i) => itemRow(f, 'files', i)).join('')}</div>`;
+    lists.files = state.files.filter((f) => isNasheedFile(f) && !dupIds.has(f.id)).sort((a, b) => coll.compare(a.artist, b.artist) || byOrder(a, b)).map((f) => ({ ...f, art: '' }));
+    body = lists.files.length ? `<div class="list">${lists.files.map((f, i) => itemRow(f, 'files', i)).join('')}</div>` : '<div class="empty">No nasheeds in your files yet.</div>';
   } else {
     const G = fileGroups(t); lists.fileGroups = G;
-    body = G.length ? `<div class="mcard-grid">${G.map((g, i) => mediaCard(g, t, 'fg-open', i, `${t === 'albums' ? esc(g.sub) + ' · ' : ''}${g.items.length} ${t === 'talks' ? 'talk' : t === 'podcasts' ? 'episode' : t === 'quran' ? 'recitation' : 'song'}${g.items.length === 1 ? '' : 's'}`)).join('')}</div>` : '<div class="empty">Nothing here yet.</div>';
+    body = G.length ? `<div class="mcard-grid">${G.map((g, i) => mediaCard(g, t, 'fg-open', i, `${g.items.length} ${t === 'talks' ? 'talk' : t === 'podcasts' ? 'episode' : 'recitation'}${g.items.length === 1 ? '' : 's'}`)).join('')}</div>`
+      : `<div class="empty">No ${t === 'podcasts' ? 'podcast episodes' : t === 'talks' ? 'lectures' : 'Quran recitations'} in your files yet. You can move a file here with Edit.</div>`;
   }
+  if (hid) body += `<button class="dup-note" data-act="music-files-remove">${ICON.trash} ${hid} music file${hid === 1 ? ' is' : 's are'} hidden · <u>Remove ${hid === 1 ? 'it' : 'them'} from the app</u></button>`;
   return `<div class="sec-head"><h2 class="eyebrow">${gdOn() ? 'My files' : 'On this phone'} · ${state.files.length}</h2><button class="more" data-act="add-files">${ICON.plus} Add files</button></div>
     ${gdriveBar()}
     ${!scanning && fileDuplicates().length ? `<button class="dup-note" data-act="dup-clean">${ICON.sparkle} ${fileDuplicates().length} duplicate${fileDuplicates().length === 1 ? '' : 's'} found · <u>Remove extra copies</u></button>` : ''}
     ${scanning ? `<div class="scan-note" id="scanNote">Sorting your files… ${scanning.done}/${scanning.total}</div>` : ''}
-    ${state.files.length ? `<div class="chips fg-chips">${tabs.map(([k, l, n]) => `<button class="chip ${t === k ? 'active' : ''}" data-act="fg-tab" data-tab="${k}">${l}${k === 'albums' || k === 'artists' || k === 'songs' ? '' : ' · ' + n}</button>`).join('')}</div>` : ''}
+    ${state.files.length ? `<div class="chips fg-chips">${tabs.map(([k, l, n]) => `<button class="chip ${t === k ? 'active' : ''}" data-act="fg-tab" data-tab="${k}">${l} · ${n}</button>`).join('')}</div>` : ''}
     ${body}`;
 }
 // Downloaded episodes, sorted into one tile per show.
@@ -4089,6 +4096,10 @@ document.addEventListener('click', (e) => {
     case 'files-clear':
       if (!confirmInline(el, 'Tap again to remove all saved music')) break;
       DB.clear().catch(() => {}); state.files.forEach((f) => URL.revokeObjectURL(f.src)); state.files = []; toast('Saved music removed'); renderSettings(); break;
+    case 'music-files-remove': {
+      if (!confirmInline(el, `Tap again to remove ${hiddenMusic().length} music files from Pulse Stream${gdOn() ? ' and its Google Drive folder' : ''}`)) break;
+      removeMyFiles(hiddenMusic().map((f) => f.id)).then(() => { toast('Music files removed'); renderLibrary(); }); break;
+    }
     case 'file-remove': {
       closeSheet();
       const id = el.dataset.id;

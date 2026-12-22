@@ -1068,3 +1068,14 @@ html, body { overflow-x: clip; }
 .video-wrap .yt-frame { width: min(100%, calc((100dvh - 190px) * 16 / 9)); margin: 0 auto; }
 .video-wrap .sheet-back { background: rgba(0,0,0,.75); }
 @media (min-width: 960px) { .video-wrap .sheet-head h2 { font-size: 18px; } .video-wrap .sheet-body { padding: 6px 22px 22px; } }
+/* Favourite clip on Home */
+.feat-clip { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 18px; padding: 10px; border-radius: 18px; background: linear-gradient(120deg, rgba(16,92,70,.35), rgba(26,28,31,.95)); border: 1px solid rgba(212,175,55,.3); text-align: left; color: inherit; cursor: pointer; }
+.feat-clip:hover { border-color: rgba(212,175,55,.7); }
+.feat-thumb { position: relative; width: 46%; max-width: 320px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; flex-shrink: 0; background: #000; }
+.feat-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.feat-thumb .vplay { position: absolute; right: 8px; bottom: 8px; }
+.feat-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.feat-text i { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--gold, #D4AF37); }
+.feat-text b { font-size: 17px; line-height: 1.2; }
+.feat-text small { font-size: 12px; opacity: .75; }
+@media (min-width: 960px) { .feat-text b { font-size: 22px; } .feat-text small { font-size: 14px; } }

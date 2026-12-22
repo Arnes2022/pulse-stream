@@ -1515,6 +1515,17 @@ const YT_CHANNELS = [
   { id: 'UCWsdcrre0WbCWML_PnuzoAg', name: 'Assim Al-Hakeem', group: 'islamic' },
   { id: 'UCeCAQhKbU2ETNWxWxB94HgA', name: 'Muslim Lantern', group: 'islamic' },
   { id: 'UC_R_mftD1FUNCKOq20jI_TA', name: 'WhyIslam', group: 'islamic' },
+  { id: 'UCXHz5brnR9qwqvQvF3VJdgQ', name: 'The Deen Show', group: 'islamic' },
+  { id: 'UCxBR44IXdJY0gsfHcIDMQuQ', name: 'Talk Islam', group: 'islamic' },
+  { id: 'UCNDpwS2nEiGiJAW3Oe-3zBg', name: 'Islamic Guidance', group: 'islamic' },
+  { id: 'UC34dxKHa9n9ggxz4m7bztfA', name: 'Belal Assaad', group: 'islamic' },
+  { id: 'UC6Ltxzr6oRbZ9uBQYY3OXrg', name: 'I Am The Warner', group: 'dawah' },
+  { id: 'UCvJyEIx_it2jFYP5M1OzGng', name: 'One Message Foundation', group: 'dawah' },
+  { id: 'UCK9GD2WRxJxbDz9croru9UQ', name: 'Ali Dawah', group: 'dawah' },
+  { id: 'UCQwkEQ6EQc4jM2QnrvubBHg', name: 'DawahWise', group: 'dawah' },
+  { id: 'UCnZPtuya_yUUqGZGHk1nEOA', name: 'SCDawah', group: 'dawah' },
+  { id: 'UC9zz50H6HKkWs7veJP6vTDQ', name: 'Sam Dawah', group: 'dawah' },
+  { id: 'UCdlJCDI4HGLodmHahSxHz5g', name: 'sFDawah', group: 'dawah' },
   { id: 'UCMBXjVFU51CJ047U1Wp3JKQ', name: 'Maher Zain', group: 'nasheeds' },
   { id: 'UCMBNjDVgy1lc_FyePVg60_Q', name: 'Sami Yusuf', group: 'nasheeds' },
   { id: 'UCBq5hp6DvwWam2XOXw6lYJA', name: 'Awakening', group: 'nasheeds' },
@@ -1525,6 +1536,9 @@ const YT_CHANNELS = [
   { id: 'UC1K5QaAMxnVBkLX50UfNobw', name: 'Ethio Neshida', group: 'nasheeds' },
   { id: 'UCaSe6laYTR5ncwa8HmBipsA', name: 'Ustaz Raya Abba Macca', group: 'nasheeds' },
   { id: 'UCT13Cc473Y7XT7PIhoN1DLA', name: 'Sudan Nasheed', group: 'nasheeds' },
+  { id: 'UCQQWZ1IeswjheSTSEXKcQsA', name: 'Minber TV', group: 'ethiopian' },
+  { id: 'UCzVwMyeW9rvUbc2Gtz72WRg', name: 'Africa TV', group: 'ethiopian' },
+  { id: 'UCzdP5uB7INVbISSZbLy1KpA', name: 'Elaf Tube', group: 'ethiopian' },
   { id: 'UCriMjuMrhDlxSzieh5NnLYQ', name: 'Nejashi TV', group: 'ethiopian' },
   { id: 'UCVcc_sbg3AcXLV9vVufJrGg', name: 'EBS TV', group: 'ethiopian' },
   { id: 'UCNye-wNBqNL5ZzHSJj3l8Bg', name: 'Al Jazeera', group: 'news' },
@@ -1542,7 +1556,7 @@ const YT_CHANNELS = [
   { id: 'UCijcd0GR0fkxCAZwkiuWqtQ', name: 'Free Documentary', group: 'documentary' },
   { id: 'UCpVm7bg6pXKo1Pr6k5kxG9A', name: 'Nat Geo', group: 'nature' },
 ];
-const YT_GROUPS = [['islamic', 'Islamic'], ['nasheeds', 'Nasheeds'], ['ethiopian', 'Ethiopian'], ['history', 'History'], ['documentary', 'Documentary'], ['science', 'Science'], ['news', 'News'], ['nature', 'Nature']];
+const YT_GROUPS = [['islamic', 'Islamic'], ['dawah', 'Street dawah'], ['nasheeds', 'Nasheeds'], ['ethiopian', 'Ethiopian'], ['history', 'History'], ['documentary', 'Documentary'], ['science', 'Science'], ['news', 'News'], ['nature', 'Nature']];
 const ytCache = new Map();
 async function ytFeed(ch) {
   const hit = ytCache.get(ch.id);
@@ -1742,6 +1756,7 @@ async function renderHome() {
       <button class="round avatar-btn" data-act="goto" data-view="account" aria-label="${state.me ? 'Your profile' : 'Sign in'}">${state.me ? avatar(state.me, 'sm') : ICON.user}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>
     ${heroSlides()}
+    ${featuredClip()}
     ${weatherCard()}
     ${state.history.length ? `${section('Recently played', 'library')}<div class="row">${(lists.history = state.history).slice(0, 12).map((t, i) => histTile(t, i)).join('')}</div>` : ''}
     ${inProgress ? continueCard(inProgress) : ''}
@@ -1750,7 +1765,7 @@ async function renderHome() {
     <div class="row irow">${ISLAM_TILES.map(islamTile).join('')}</div>
     <div class="sec-head"><h2 class="eyebrow cat-head">Explore ${ORNAMENT}</h2></div>
     <div class="mcats mcats-wide">${MUSIC_CATS.map(musicCat).join('')}</div>
-    <div class="explore-more">${[['Khutba', 'goto', 'khutba'], ['History', 'video-go', 'history'], ['Documentary', 'video-go', 'documentary'], ['Science', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Ethiopian', 'video-go', 'ethiopian'], ['Radio', 'goto', 'radio'], ['Sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
+    <div class="explore-more">${[['Khutba', 'goto', 'khutba'], ['Dawah', 'video-go', 'dawah'], ['History', 'video-go', 'history'], ['Documentary', 'video-go', 'documentary'], ['Science', 'video-go', 'science'], ['News', 'video-go', 'news'], ['Nature', 'video-go', 'nature'], ['Ethiopian', 'video-go', 'ethiopian'], ['Radio', 'goto', 'radio'], ['Sites', 'goto', 'links']].map(([l, a, k]) => `<button class="xchip" data-act="${a}" ${a === 'goto' ? `data-view="${k}"` : `data-key="${k}"`}>${l}</button>`).join('')}</div>
     ${section('Watch', 'videos')}
     <div class="row" id="homeVideos">${rowSkeleton(4, 240, 190)}</div>
     ${section('Nasheeds', 'music')}
@@ -1961,6 +1976,15 @@ function heroRun() {
   box?.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { heroShow(heroIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); heroSwiped = true; setTimeout(() => { heroSwiped = false; }, 300); } });
 }
 let heroSwiped = false;
+// The owner's favourite clip, shown under the banner on Home.
+const FEATURED = { vid: '7d16CpWp-ok', title: 'The Meaning of Life', sub: 'Muslim spoken word · Talk Islam', channel: 'Talk Islam', date: '2024-10-08T00:00:00Z' };
+function featuredClip() {
+  const v = FEATURED;
+  lists.featured = [{ ...v, thumb: `https://i.ytimg.com/vi/${v.vid}/hqdefault.jpg`, group: 'islamic' }];
+  return `<button class="feat-clip" data-act="video-play" data-list="featured" data-i="0" aria-label="Play ${esc(v.title)}">
+    <span class="feat-thumb"><img src="https://i.ytimg.com/vi/${v.vid}/maxresdefault.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${v.vid}/hqdefault.jpg'" alt="" loading="lazy"><span class="vplay">${ICON.play}</span></span>
+    <span class="feat-text"><i>Favourite clip · المقطع المفضل</i><b>${esc(v.title)}</b><small>${esc(v.sub)}</small></span></button>`;
+}
 const PCATS = [
   { key: 'doc', title: 'Documentary', sub: 'Explore nature & wildlife', img: 'pod-documentary', groups: ['documentary', 'nature'], podcasts: 'Documentaries' },
   { key: 'history', title: 'History', sub: 'Ancient civilizations & stories', img: 'pod-history', groups: ['history'], podcasts: 'History' },

@@ -208,8 +208,8 @@ const RADIO_CATS = [
   { label: 'Ethiopia', q: [{ countrycode: 'ET' }, { language: 'amharic' }, { language: 'oromo' }, { language: 'tigrinya' }, { tag: 'ethiopia' }, { tag: 'amharic' }] },
   { label: 'News & Talk', q: [{ tag: 'news' }, { tag: 'talk' }] },
   { label: 'Sudan nasheed', q: [{ name: 'مديح' }, { name: 'التجانية', countrycode: 'SD' }, { name: 'أهل الصفا', countrycode: 'SD' }, { name: 'السيادة', countrycode: 'SD' }] },
-  { label: 'Arabic', q: [{ language: 'arabic' }] },
-  { label: 'Nature sounds', q: [{ tag: 'nature' }, { tag: 'nature sounds' }, { tag: 'rain' }, { tag: 'relaxation' }] },
+  { label: 'Arabic', q: [{ language: 'arabic' }], keep: (s) => KEEP_TAGS.test(s.tags + ' ' + s.title) || /إذاعة|اذاعة|news|أخبار|اخبار/i.test(s.title + ' ' + s.tags) },
+  { label: 'Nature sounds', q: [{ tag: 'nature' }, { tag: 'nature sounds' }, { tag: 'rain' }, { tag: 'relaxation' }], keep: (s) => /nature|rain|ocean|forest|bird|wave|river|thunder/i.test(s.title + ' ' + s.tags) && !MUSIC_TAGS.test(s.title) },
 ];
 const CARD_COLORS = ['var(--green)', 'var(--orange)', 'var(--purple)', 'var(--red)', 'var(--pink)', 'var(--grey)'];
 
@@ -447,7 +447,7 @@ async function radioSearch(params) {
 const playableStation = (s) => /^https:/i.test(s.url_resolved || '') && !+s.hls && /^(mp3|aac|aac\+|mpeg|unknown|)$/i.test(String(s.codec || '').trim());
 // No music stations: drop stations tagged as music, unless they are also Quran, Islamic, nasheed, news or nature.
 const MUSIC_TAGS = /music|\bpop\b|rock|hits|jazz|dance|hip ?hop|\brap\b|rnb|r&b|top ?\d+|charts?|country|classical|electronic|edm|house|techno|reggae|oldies|love ?songs|bollywood|latin|blues|soul|funk|metal|lounge|disco|trance|\b[5-9]0s\b|\b00s\b|afrobeat|bongo|zouk|salsa|k-?pop|songs?|موسيقى|اغاني|أغاني|ሙዚቃ/i;
-const KEEP_TAGS = /quran|koran|islam|muslim|nasheed|nashid|anashid|madeeh|مديح|قرآن|القرآن|إسلام|اسلام|news|talk|nature|rain|ocean|forest/i;
+const KEEP_TAGS = /quran|koran|islam|muslim|nasheed|nashid|anashid|madeeh|مديح|قرآن|القرآن|إسلام|اسلام/i;
 const isMusicStation = (s) => { const t = (s.tags || '') + ' ' + (s.name || ''); return MUSIC_TAGS.test(t) && !KEEP_TAGS.test(t); };
 const mapStation = (s) => ({
   id: 'radio-' + s.stationuuid, kind: 'radio', live: true, title: (s.name || 'Radio').trim(),
@@ -2116,7 +2116,7 @@ async function renderRadio() {
       // Join both lists; the same stream address only once.
       const seenSrc = new Set();
       const norm = (u) => String(u || '').replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
-      const st = [...(rb.value || []), ...(ex.value || [])].filter((x) => { const k = norm(x.src); if (seenSrc.has(k)) return false; seenSrc.add(k); return true; });
+      const st = [...(rb.value || []), ...(ex.value || [])].filter((x) => q || !cat.keep || cat.keep(x)).filter((x) => { const k = norm(x.src); if (seenSrc.has(k)) return false; seenSrc.add(k); return true; });
       if (!$('#radioList') || q !== state.radioQuery.trim()) return;
       lists.radio = st.slice(0, 300);
       box.innerHTML = `<h2 class="eyebrow">${q ? 'Results' : esc(RADIO_CATS[state.radioCat].label)} · ${lists.radio.length} stations</h2>` +

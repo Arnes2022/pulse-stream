@@ -1022,8 +1022,13 @@ img.avatar { object-fit: cover; background: var(--chip); }
 /* Home banner slideshow (design: badge, title, progress bar, 02 / 03, pause) */
 .hero-slides { position: relative; height: 230px; border-radius: 22px; overflow: hidden; border: 1px solid rgba(212,175,55,.35); margin: 4px 0 18px; background: #14110b; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
 @media (min-width: 960px) { .hero-slides { height: 340px; } }
-.hs { position: absolute; inset: 0; width: 100%; text-align: left; opacity: 0; transition: opacity .8s ease; pointer-events: none; }
-.hs.on { opacity: 1; pointer-events: auto; }
+.hs { position: absolute; inset: 0; width: 100%; text-align: left; transform: translateX(100%); transition: transform .9s cubic-bezier(.65,0,.35,1); pointer-events: none; will-change: transform; }
+.hs.on { pointer-events: auto; }
+.hs.square > img:first-child { filter: blur(18px) brightness(.7); transform: scale(1.25); }
+.hs-art { position: absolute; right: 18px; top: 50%; width: 112px; height: 112px; margin-top: -40px; border-radius: 16px; object-fit: cover; box-shadow: 0 10px 30px rgba(0,0,0,.5); border: 1px solid rgba(212,175,55,.45); }
+.hs.square .hs-text { right: 146px; }
+@media (min-width: 960px) { .hs-art { width: 180px; height: 180px; margin-top: -70px; right: 34px; } .hs.square .hs-text { right: 240px; } }
+@media (prefers-reduced-motion: reduce) { .hs { transition: none; } }
 .hs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.06); transition: transform 6.5s ease-out; }
 .hs.on img { transform: scale(1); }
 .hs-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12,10,6,.85) 0%, rgba(12,10,6,.45) 55%, rgba(12,10,6,.15) 100%), linear-gradient(0deg, rgba(10,9,7,.9) 0%, transparent 55%); }

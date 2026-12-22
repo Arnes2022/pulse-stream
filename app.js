@@ -1868,48 +1868,91 @@ function renderGenre() {
 
 /* ----- Podcasts ----- */
 // Podcast page "Categories": big picture cards that open into a row of episodes (from the design video).
-// Home banner: a slideshow that previews Documentary, History and Science.
+// Home banner: a slideshow that slides sideways through the app's sections. Two slides fill in with what's new.
 const HERO = [
-  { key: 'doc', badge: 'Documentary · وثائقي', title: 'Forests, Oceans & Wildlife', text: 'Films that bring the wonders of creation close: mountains, rivers and the animals that live there.', img: 'pod-documentary' },
-  { key: 'history', badge: 'History · التاريخ', title: 'Arches & Golden Lanterns', text: 'Journey through the luminous courts, manuscripts, and scholars of Islamic civilization.', img: 'pod-history' },
-  { key: 'science', badge: 'Science · العلوم', title: 'Cosmos, Tech & Wildlife', text: 'From distant galaxies to the tiny building blocks of life, explained clearly.', img: 'pod-science' },
+  { key: 'doc', badge: 'Documentary · وثائقي', title: 'Forests, Oceans & Wildlife', text: 'Films that bring the wonders of creation close: mountains, rivers and the animals that live there.', img: 'assets/pod-documentary.jpg', act: 'data-act="pcat-home" data-key="doc"' },
+  { key: 'newpod', badge: 'New podcast · بودكاست جديد', title: 'Fresh Islamic episodes', text: 'The newest episodes from the shows you follow and our Islamic picks.', img: 'assets/cat-podcasts.jpg', act: 'data-act="goto" data-view="podcasts"' },
+  { key: 'history', badge: 'History · التاريخ', title: 'Arches & Golden Lanterns', text: 'Journey through the luminous courts, manuscripts, and scholars of Islamic civilization.', img: 'assets/pod-history.jpg', act: 'data-act="pcat-home" data-key="history"' },
+  { key: 'khutba', badge: 'Jumaa Khutba · خطبة الجمعة', title: 'This week’s Friday khutbas', text: 'Friday sermons in English and Amharic, to watch or listen.', img: 'assets/cat-lectures.jpg', act: 'data-act="goto" data-view="khutba"' },
+  { key: 'newnasheed', badge: 'New nasheed · نشيد جديد', title: 'Latest nasheeds', text: 'Full nasheeds from Maher Zain, Sami Yusuf, Alafasy, Ethiopian neshida and Sudan.', img: 'assets/cat-nasheeds.jpg', act: 'data-act="goto" data-view="music"' },
+  { key: 'science', badge: 'Science · العلوم', title: 'Cosmos, Tech & Wildlife', text: 'From distant galaxies to the tiny building blocks of life, explained clearly.', img: 'assets/pod-science.jpg', act: 'data-act="pcat-home" data-key="science"' },
+  { key: 'quran', badge: 'Quran · القرآن الكريم', title: 'Listen to the Quran', text: 'Every surah, by your favourite reciters.', img: 'assets/cat-quranrec.jpg', act: 'data-act="goto" data-view="islam/quran"' },
 ];
 let heroTimer = null;
 function heroSlides() {
   return `<section class="hero-slides" id="heroSlides" aria-roledescription="carousel" aria-label="Discover">
-    ${HERO.map((h, i) => `<button class="hs ${i === 0 ? 'on' : ''}" data-act="pcat-home" data-key="${h.key}" aria-hidden="${i !== 0}" tabindex="${i === 0 ? 0 : -1}">
-      <img src="assets/${h.img}.jpg" alt="" ${i ? 'loading="lazy"' : ''}><span class="hs-shade"></span>
+    ${HERO.map((h, i) => `<button class="hs ${i === 0 ? 'on' : ''}" id="hs-${h.key}" ${h.act} aria-hidden="${i !== 0}" tabindex="${i === 0 ? 0 : -1}">
+      <img src="${esc(h.img)}" alt="" ${i ? 'loading="lazy"' : ''}><span class="hs-shade"></span>
       <span class="hs-badge">${h.badge}</span>
-      <span class="hs-text"><b>${h.title}</b><small>${h.text}</small></span></button>`).join('')}
+      <span class="hs-text"><b>${esc(h.title)}</b><small>${esc(h.text)}</small></span></button>`).join('')}
     <button class="hs-pause" data-act="hero-pause" aria-label="Pause slideshow">${ICON.pause || '❚❚'}</button>
     <div class="hs-foot"><div class="hs-bar"><i id="hsFill"></i></div><span id="hsCount">01 / ${String(HERO.length).padStart(2, '0')}</span></div>
     <div class="hs-dots">${HERO.map((_, i) => `<button class="${i === 0 ? 'on' : ''}" data-act="hero-go" data-i="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}</div>
   </section>`;
 }
-const HERO_MS = 6000;
+// Puts something new on a slide: its picture, title, text and what a tap does.
+function heroSet(key, { img, title, text, act }) {
+  const el = $('#hs-' + key); if (!el) return;
+  if (img) { const im = el.querySelector('img'); im.src = img; }
+  if (title) el.querySelector('.hs-text b').textContent = title;
+  if (text) el.querySelector('.hs-text small').textContent = text;
+  if (act) { ['data-act', 'data-view', 'data-key', 'data-list', 'data-i'].forEach((a) => el.removeAttribute(a)); Object.entries(act).forEach(([k, v]) => el.setAttribute(k, v)); }
+}
+async function heroFill() {
+  // Newest nasheed video
+  ytLatest(YT_CHANNELS.filter((c) => c.group === 'nasheeds')).then((L) => {
+    const v = L[0]; if (!v) return;
+    lists.heroVid = [v];
+    heroSet('newnasheed', { img: `https://i.ytimg.com/vi/${v.vid}/maxresdefault.jpg`, title: v.title, text: v.channel + ' · ' + vidAgo(v.date), act: { 'data-act': 'video-play', 'data-list': 'heroVid', 'data-i': '0' } });
+    const im = $('#hs-newnasheed img'); if (im) im.onerror = () => { im.onerror = null; im.src = v.thumb; };
+  }).catch(() => {});
+  // Newest podcast episode: from the shows you follow, or else from the Islamic picks
+  try {
+    const shows = state.follows.length ? state.follows.slice(0, 4) : await pickedShows(POD_CATS.find((c) => c.islamic).picks.slice(0, 4));
+    const runs = await Promise.allSettled(shows.map((sh) => podcastEpisodes(sh).then((eps) => eps.map((e) => ({ e, sh })))));
+    const all = runs.flatMap((r) => r.value || []).filter((x) => x.e.date).sort((a, b) => Date.parse(b.e.date) - Date.parse(a.e.date));
+    const top = all[0]; if (!top) return;
+    lists.heroShows = [top.sh];
+    heroSet('newpod', { img: top.e.art || top.sh.art, title: top.e.title, text: top.sh.title + (top.sh.author ? ' · ' + top.sh.author : ''), act: { 'data-act': 'show', 'data-list': 'heroShows', 'data-i': '0' } });
+    const el = $('#hs-newpod');
+    if (el && !el.querySelector('.hs-art')) { el.classList.add('square'); el.insertAdjacentHTML('beforeend', `<img class="hs-art" src="${esc(top.e.art || top.sh.art)}" alt="">`); }
+  } catch {}
+}
+const HERO_MS = 7000;
 let heroIdx = 0, heroStart = 0, heroPaused = false;
-function heroShow(i) {
+function heroShow(i, dir = 1) {
   const box = $('#heroSlides'); if (!box) return;
-  heroIdx = (i + HERO.length) % HERO.length; heroStart = performance.now();
-  box.querySelectorAll('.hs').forEach((el, k) => { el.classList.toggle('on', k === heroIdx); el.setAttribute('aria-hidden', k !== heroIdx); el.tabIndex = k === heroIdx ? 0 : -1; });
+  const slides = [...box.querySelectorAll('.hs')];
+  const next = (i + HERO.length) % HERO.length;
+  const from = slides[heroIdx], to = slides[next];
+  if (from && to && from !== to) {
+    to.style.transition = 'none'; to.style.transform = `translateX(${dir * 100}%)`; void to.offsetWidth;
+    to.style.transition = ''; to.style.transform = 'translateX(0)';
+    from.style.transform = `translateX(${-dir * 100}%)`;
+  } else if (to) to.style.transform = 'translateX(0)';
+  heroIdx = next; heroStart = performance.now();
+  slides.forEach((el, k) => { el.classList.toggle('on', k === heroIdx); el.setAttribute('aria-hidden', k !== heroIdx); el.tabIndex = k === heroIdx ? 0 : -1; });
   box.querySelectorAll('.hs-dots button').forEach((el, k) => el.classList.toggle('on', k === heroIdx));
+  const fill = $('#hsFill'); if (fill) fill.style.width = '0%';
   const c = $('#hsCount'); if (c) c.textContent = `${String(heroIdx + 1).padStart(2, '0')} / ${String(HERO.length).padStart(2, '0')}`;
 }
 function heroRun() {
-  cancelAnimationFrame(heroTimer); heroShow(0);
+  cancelAnimationFrame(heroTimer); heroIdx = 0; heroShow(0);
+  heroFill();
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let pausedAt = 0;
   const tick = (now) => {
     const box = $('#heroSlides'); if (!box) return;
     if (heroPaused || document.hidden || reduce) { if (!pausedAt) pausedAt = now; }
-    else { if (pausedAt) { heroStart += now - pausedAt; pausedAt = 0; } const f = Math.min(1, (now - heroStart) / HERO_MS); const fill = $('#hsFill'); if (fill) fill.style.width = (f * 100) + '%'; if (f >= 1) heroShow(heroIdx + 1); }
+    else { if (pausedAt) { heroStart += now - pausedAt; pausedAt = 0; } const f = Math.min(1, (now - heroStart) / HERO_MS); const fill = $('#hsFill'); if (fill) fill.style.width = (f * 100) + '%'; if (f >= 1) heroShow(heroIdx + 1, 1); }
     heroTimer = requestAnimationFrame(tick);
   };
   heroTimer = requestAnimationFrame(tick);
   // swipe
   const box = $('#heroSlides'); let x0 = null;
   box?.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
-  box?.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { heroShow(heroIdx + (dx < 0 ? 1 : -1)); heroSwiped = true; setTimeout(() => { heroSwiped = false; }, 300); } });
+  box?.addEventListener('click', (e) => { if (heroSwiped && e.target.closest('.hs')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  box?.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { heroShow(heroIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); heroSwiped = true; setTimeout(() => { heroSwiped = false; }, 300); } });
 }
 let heroSwiped = false;
 const PCATS = [
@@ -3760,7 +3803,7 @@ document.addEventListener('click', (e) => {
     }
     case 'pod-cat': state.podCat = i; state.podQuery = ''; renderPodcasts(); break;
     case 'hero-pause': { heroPaused = !heroPaused; el.innerHTML = heroPaused ? ICON.play : (ICON.pause || '❚❚'); el.setAttribute('aria-label', heroPaused ? 'Play slideshow' : 'Pause slideshow'); break; }
-    case 'hero-go': heroShow(i); break;
+    case 'hero-go': heroShow(i, i >= heroIdx ? 1 : -1); break;
     case 'pcat-home': { if (heroSwiped) break; state.pcatOpen = el.dataset.key; state.podCat = 0; state.podQuery = ''; state.podShow = null; go('podcasts'); setTimeout(() => $('#pcatPanel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400); break; }
     case 'pcat-open': {
       state.pcatOpen = state.pcatOpen === el.dataset.key ? '' : el.dataset.key;

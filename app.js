@@ -1756,7 +1756,6 @@ async function renderHome() {
       <button class="round avatar-btn" data-act="goto" data-view="account" aria-label="${state.me ? 'Your profile' : 'Sign in'}">${state.me ? avatar(state.me, 'sm') : ICON.user}</button>
       <button class="round" data-act="goto" data-view="settings" aria-label="Settings">${ICON.gear}</button></span></div>
     ${heroSlides()}
-    ${featuredClip()}
     ${weatherCard()}
     ${state.history.length ? `${section('Recently played', 'library')}<div class="row">${(lists.history = state.history).slice(0, 12).map((t, i) => histTile(t, i)).join('')}</div>` : ''}
     ${inProgress ? continueCard(inProgress) : ''}
@@ -1860,6 +1859,7 @@ async function renderMusic() {
   main.innerHTML = `
     <div class="header"><h1 class="h-wide">Nasheed</h1></div>
     <div class="nasheed-head"><img src="assets/cat-nasheeds.jpg" alt=""><div><div class="show-title">Nasheed</div><div class="item-sub">Full nasheeds: Arabic (Al-Muqit, Alafasy, Humood, Mesut Kurtis), Maher Zain, Sami Yusuf, Ethiopian neshida & menzuma, Ustaz Raya Abba Macca and Sudan nasheed</div></div></div>
+    <div style="margin-top:16px">${featuredClip()}</div>
     <div class="chips">${[`<button class="chip ${one ? '' : 'active'}" data-act="nasheed-channel" data-key="">All</button>`, ...chans.map((c) => `<button class="chip ${one?.id === c.id ? 'active' : ''}" data-act="nasheed-channel" data-key="${c.id}">${esc(c.name)}</button>`)].join('')}</div>
     <div class="vgrid" id="vgrid">${Array.from({ length: 6 }, () => '<div class="skeleton" style="aspect-ratio:16/12;border-radius:14px"></div>').join('')}</div>`;
   try {
